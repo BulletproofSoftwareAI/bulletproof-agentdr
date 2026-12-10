@@ -129,13 +129,21 @@ def build_app(config: Config | None = None, tokens: TokenStore | None = None) ->
     def node() -> dict[str, Any]:
         return {"component": "agentdr", "version": __version__, "public_key": plane.key.public_hex()}
 
+    def normalized(build):
+        # A malformed event (bad enum value, missing field) is the caller's
+        # error: 422, not a 500. Only the error type is echoed back.
+        try:
+            return build()
+        except (ValueError, TypeError) as err:
+            raise HTTPException(422, f"invalid event: {type(err).__name__}") from None
+
     @app.post("/v1/ingest/router")
     def ingest_router(body: dict, _c: TokenEntry = ingester) -> dict[str, Any]:
-        return plane.ingest(from_router_event(RouterEvent(**body)))
+        return plane.ingest(normalized(lambda: from_router_event(RouterEvent(**body))))
 
     @app.post("/v1/ingest/otel")
     def ingest_otel(body: dict, _c: TokenEntry = ingester) -> dict[str, Any]:
-        return plane.ingest(from_otel_span(body))
+        return plane.ingest(normalized(lambda: from_otel_span(body)))
 
     @app.get("/v1/records/{record_id}")
     def record(record_id: str, _c: TokenEntry = reader):
