@@ -1,0 +1,117 @@
+"""Caller authentication for the AgentDR node's API.
+
+Same model as the broker's ``aab.auth``: bearer tokens stored only as SHA-256
+hashes in ``AGENTDR_TOKENS_FILE`` (default ``<data dir>/tokens.yaml``)::
+
+    tokens:
+      - name: orchestrator-hooks   # recorded as the ingest caller
+        sha256: 9f86d0…            # sha256 hex of the token
+        roles: [ingest]
+
+Roles
+-----
+``ingest``    POST /v1/ingest/* (the runtime wrapper / collector feed)
+``auditor``   read the feed and records, verify the ledger
+``operator``  everything ``auditor`` can do (response actions land in Phase 2)
+
+Fail-closed: with no tokens file, no token authenticates, so every protected
+endpoint answers 401. ``agentdr init node`` writes the file; ``agentdr token
+create`` adds to it. A token is printed once and never stored.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import secrets
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+import yaml
+
+ROLES = frozenset({"ingest", "auditor", "operator"})
+
+
+class AuthConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class TokenEntry:
+    name: str
+    sha256: bytes
+    roles: frozenset[str]
+
+
+class TokenStore:
+    def __init__(self, entries: list[TokenEntry]):
+        names = [e.name for e in entries]
+        if len(names) != len(set(names)):
+            raise AuthConfigError("token names must be unique")
+        self.entries = entries
+
+    @classmethod
+    def empty(cls) -> "TokenStore":
+        return cls([])
+
+    @classmethod
+    def load(cls, path: str | os.PathLike) -> "TokenStore":
+        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        if not isinstance(doc, dict) or not isinstance(doc.get("tokens", []), list):
+            raise AuthConfigError("tokens file must contain a 'tokens' list")
+        entries = []
+        for t in doc.get("tokens", []):
+            if not isinstance(t, dict) or set(t) - {"name", "sha256", "roles"}:
+                raise AuthConfigError("each token is {name, sha256, roles}")
+            name, h, roles = t.get("name"), t.get("sha256"), t.get("roles")
+            if not isinstance(name, str) or not name or len(name) > 100:
+                raise AuthConfigError("token name must be a non-empty string")
+            if not isinstance(h, str) or len(h) != 64 or any(c not in "0123456789abcdef" for c in h):
+                raise AuthConfigError(f"token {name}: sha256 must be 64 lower-case hex characters")
+            if not isinstance(roles, list) or not roles or not set(roles) <= ROLES:
+                raise AuthConfigError(f"token {name}: roles must be a non-empty subset of {sorted(ROLES)}")
+            entries.append(TokenEntry(name, bytes.fromhex(h), frozenset(roles)))
+        return cls(entries)
+
+    @classmethod
+    def load_or_empty(cls, path: str | os.PathLike) -> "TokenStore":
+        """The configured store, or an empty one (fail-closed) when the file is absent."""
+        return cls.load(path) if Path(path).exists() else cls.empty()
+
+    def authenticate(self, token: Optional[str]) -> Optional[TokenEntry]:
+        if not token or len(token) > 512:
+            return None
+        h = hashlib.sha256(token.encode("utf-8", "surrogatepass")).digest()
+        found = None
+        for e in self.entries:  # no early exit: timing does not reveal position
+            if hmac.compare_digest(h, e.sha256):
+                found = e
+        return found
+
+
+def mint_token() -> tuple[str, str]:
+    """(token, sha256 hex) — the token is shown once and never stored."""
+    token = "adr_" + secrets.token_urlsafe(32)
+    return token, hashlib.sha256(token.encode()).hexdigest()
+
+
+def add_token(path: str | os.PathLike, name: str, roles: list[str]) -> str:
+    """Mint a token, append its hash to the tokens file (created 0600), return the token."""
+    p = Path(path)
+    if not set(roles) <= ROLES or not roles:
+        raise AuthConfigError(f"roles must be a non-empty subset of {sorted(ROLES)}")
+    existing = TokenStore.load_or_empty(p)
+    if any(e.name == name for e in existing.entries):
+        raise AuthConfigError(f"a token named {name!r} already exists")
+    token, digest = mint_token()
+    doc = {"tokens": [{"name": e.name, "sha256": e.sha256.hex(), "roles": sorted(e.roles)}
+                      for e in existing.entries]}
+    doc["tokens"].append({"name": name, "sha256": digest, "roles": sorted(roles)})
+    tmp = p.with_suffix(p.suffix + ".tmp")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(p)
+    return token

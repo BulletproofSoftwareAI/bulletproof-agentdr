@@ -37,19 +37,23 @@ package both components depend on.
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
-.venv/bin/agentdr init node
-.venv/bin/agentdr serve           # http://127.0.0.1:8701/console
+.venv/bin/agentdr init node       # prints a `collector` and an `operator` token, once
+.venv/bin/agentdr serve           # http://127.0.0.1:8701/console (paste the operator token)
 ```
 
-Ingest one event:
+Every `/v1/*` endpoint needs a bearer token; with no tokens file the node
+refuses all of them. Ingest one event:
 
 ```bash
-curl -s localhost:8701/v1/ingest/router -H 'content-type: application/json' -d '{
+export INGEST_TOKEN=adr_…    # the collector token from `init node`
+export READ_TOKEN=adr_…      # the operator token
+curl -s localhost:8701/v1/ingest/router -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H 'content-type: application/json' -d '{
   "category":"agent","type":"tool_call","source":"orchestrator",
   "timestamp":"2026-12-10T00:00:00Z","correlation_id":"trc_demo",
   "payload":{"kind":"tool_call","tool":"send_email","consequence":"irreversible","origin":"tool_content"}
 }'
-curl -s localhost:8701/v1/ledger/verify
+curl -s localhost:8701/v1/ledger/verify -H "Authorization: Bearer $READ_TOKEN"
 ```
 
 ## Status
