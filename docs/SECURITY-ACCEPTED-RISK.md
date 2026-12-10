@@ -12,7 +12,9 @@ Known limits of the Phase-0 scaffold, to close before production.
 - **The detector is attack surface.** The LLM judge is itself injectable and
   over-triggers on security vocabulary. Mitigations in place: it runs only on
   high-consequence or already-flagged steps, content is fenced as data, the
-  reply must be an enum-only JSON verdict, and everything stays shadow. Keep a
+  reply must be an enum-only JSON verdict, its injection and drift verdicts
+  are ignored on user-origin steps (kept when origin is unknown), and
+  everything stays shadow. Keep a
   human on ambiguous calls before any enforce mode.
 - **The judge sees plaintext, in memory.** On risky steps the judge receives
   prompt/tool content during ingest; the session objective for goal drift is

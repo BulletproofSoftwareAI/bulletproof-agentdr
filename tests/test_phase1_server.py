@@ -66,7 +66,7 @@ def test_judge_sees_plaintext_but_ledger_never_does(node):
 
     app.state.plane.engine.judge = Judge("http://judge.test", "m", client=httpx.Client(transport=httpx.MockTransport(handler)))
     r = client.post("/v1/ingest/otel", json=_span(SECRET), headers=ing).json()
-    assert any(d["tier"] == 3 for d in r["detections"])
+    assert any(3 in d["tiers"] for d in r["detections"])
     assert SECRET in seen[0]
     raw = b"".join(p.read_bytes() for p in cfg.data_dir.glob("ledger.db*"))
     assert SECRET.encode() not in raw and b"evil.example" not in raw

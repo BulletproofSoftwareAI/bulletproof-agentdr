@@ -183,7 +183,8 @@ function detectionCard(det, catalog) {
   const card = el('div', 'det');
   const head = el('div', 't');
   const entry = catalog.get(det.signal);
-  head.append(el('span', 'sig', det.signal), sevPill(det.severity), pill(`tier ${det.tier}`, 'accent'));
+  const tiers = Array.isArray(det.tiers) && det.tiers.length ? det.tiers : [det.tier];
+  head.append(el('span', 'sig', det.signal), sevPill(det.severity), pill(`tier ${tiers.join(' + ')}`, 'accent'));
   if (det.confidence != null) head.append(confidence(det.confidence));
   if (det.maps_to) head.append(el('span', 'muted', det.maps_to));
   card.append(head);

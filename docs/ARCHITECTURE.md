@@ -36,6 +36,14 @@ agents/frameworks ──signed telemetry──▶ collector ─▶ normalizer �
 | 2 Session + behavioral | every event, against the graph | runaway loop (repeated step, call rate per fingerprint), memory poisoning (tool-sourced write, later recall — matched on digests), multi-agent cascade (consequential step downstream of a flagged agent) |
 | 3 Local LLM judge | only high-consequence or already-flagged steps | injected instruction, goal drift vs the session objective, exfiltration, credential exposure |
 
+The judge's injected-instruction and goal-drift verdicts are dropped on steps
+whose origin is `user`: a user's own instruction is not an injection, and a
+user redirecting the session is not drift. When the origin is `tool_content`,
+or missing or unknown, the verdict stands (fail closed). Each step reports a
+signal once: when several tiers raise the same signal, the record keeps the
+highest severity and confidence, every note, and lists the tiers in `tiers`
+(for example `[1, 3]`). `tier` is the lowest of them.
+
 ## The plaintext boundary
 
 Plaintext content exists only in memory during one ingest call. The

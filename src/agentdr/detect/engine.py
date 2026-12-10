@@ -34,6 +34,12 @@ from .catalog import Catalog
 from .judge import Judge, Objectives
 
 CONSEQUENTIAL = (Consequence.irreversible, Consequence.financial)
+RANK = {"low": 0, "medium": 1, "high": 2}
+# Judge verdicts that only make sense for content the user did not write: a
+# user's own instruction cannot be an injection, and a user redirecting the
+# session is not drift. Dropped when the step's origin is ``user``; kept when the
+# origin is ``tool_content`` or unknown/missing (fail closed).
+USER_ORIGIN_SUPPRESSED = frozenset({"indirect_injection", "goal_drift"})
 
 # Credential shapes. Only the pattern NAME is ever recorded.
 SECRET_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -56,6 +62,7 @@ class Detection:
     catalog_version: int = 0
     confidence: Optional[int] = None
     context: dict[str, Any] = field(default_factory=dict)  # ids / pattern names only
+    tiers: list[int] = field(default_factory=list)  # every tier that raised this signal on the step
 
 
 @dataclass
@@ -181,7 +188,8 @@ class Engine:
                    "data_exfiltration": ("exfiltration", "judge: data headed to an inappropriate sink"),
                    "credential_exposure": ("secret_in_content", "judge: credential exposure in content")}
         dets = [self._det(sig, note, tier=3, severity=sev, confidence=v.confidence)
-                for reason, (sig, note) in mapping.items() if reason in v.reasons]
+                for reason, (sig, note) in mapping.items()
+                if reason in v.reasons and not (raw.origin == Origin.user and sig in USER_ORIGIN_SUPPRESSED)]
         return Evaluation(dets, judged=True)
 
     # -- entry point --------------------------------------------------------
@@ -193,13 +201,34 @@ class Engine:
         digests = content_digests(stored)
         dets = self.tier1(raw, text) + self.tier2(raw, stored, digests)
         t3 = self.tier3(raw, text, dets)
-        dets += t3.detections
+        dets = merge_detections(dets + t3.detections)
         if any(d.severity == "high" for d in dets):
             self.graph.flag_agent(raw.identity.agent_id)
         return Evaluation(dets, judged=t3.judged, judge_error=t3.judge_error)
 
     def mode(self) -> str:
         return "shadow" if _shadow() else "enforce"
+
+
+def merge_detections(dets: list[Detection]) -> list[Detection]:
+    """One detection per signal per step: when several tiers (or rules) raise the
+    same signal, keep the highest severity and confidence, every tier and note."""
+    merged: dict[str, Detection] = {}
+    for d in dets:
+        m = merged.get(d.signal)
+        if m is None:
+            merged[d.signal] = Detection(**{**asdict(d), "tiers": sorted({*d.tiers, d.tier})})
+            continue
+        if RANK.get(d.severity, 0) > RANK.get(m.severity, 0):
+            m.severity = d.severity
+        if d.confidence is not None:
+            m.confidence = max(m.confidence or 0, d.confidence)
+        if d.note not in m.note.split("; "):
+            m.note = f"{m.note}; {d.note}"
+        m.tiers = sorted({*m.tiers, *d.tiers, d.tier})
+        m.tier = m.tiers[0]
+        m.context = {**m.context, **d.context}
+    return list(merged.values())
 
 
 def detection_dict(d: Detection) -> dict[str, Any]:
