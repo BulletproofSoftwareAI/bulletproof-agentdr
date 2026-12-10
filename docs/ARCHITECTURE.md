@@ -7,17 +7,44 @@ back to the broker, which contains the agent by revoking its capability.
 agents/frameworks ──signed telemetry──▶ collector ─▶ normalizer ─▶ ledger
                                                          │
                                             graph ◀──────┤
-                                            detect ◀─────┘
+                                            detect ◀─────┘──▶ alerts
                                             respond ──freeze/escalate──▶ broker
 ```
 
 - **collector** — HTTP ingest (`/v1/ingest/*`) and, integrated, a tail of the
-  broker's `/v1/feed/stream` and the orchestrator hooks.
-- **normalizer** — OTel GenAI spans and event-router events → `AgentEvent`.
+  broker's `/v1/feed/stream` and the orchestrator hooks. Minimizes content
+  (keyed digests) before anything is signed.
+- **normalizer** — OTel GenAI spans and event-router events → `AgentEvent`,
+  including the suite's `bulletproof.*` fields: identity and delegation
+  (`delegated_by`), provenance, consequence, sink trust, data sensitivity and
+  the agent/model fingerprint.
 - **ledger** — signed, hash-chained, append-only (`_core/ledger.py`).
-- **graph** — session/provenance/delegation correlation (Memgraph, Phase 1).
-- **detect** — tiered engine, shadow-by-default (Phase 1 fills baseline + judge).
-- **respond** — thin client over the broker's `/v1/freeze` and `/v1/escalations`.
+- **graph** — session, provenance and delegation correlation behind one
+  `GraphStore` interface: in-memory by default, shared Memgraph when
+  `AGENTDR_MEMGRAPH_URI` is set. Holds ids, step keys and digests only.
+- **detect** — the tiered engine, driven by the versioned `detect/catalog.yaml`
+  (the PRD's nine behaviors). Shadow by default.
+- **alerts** — detections at or above a threshold become signed `alert`
+  records, `GET /v1/alerts`, and an optional event-router-shaped webhook.
+- **respond** — thin client over the broker's `/v1/freeze` and `/v1/escalations` (Phase 2).
+
+## Detection tiers
+
+| Tier | Runs on | Detections |
+| --- | --- | --- |
+| 1 Deterministic policy | every event | indirect injection by provenance, scope violation, excessive agency, exfiltration (untrusted sink × sensitive data), credential patterns |
+| 2 Session + behavioral | every event, against the graph | runaway loop (repeated step, call rate per fingerprint), memory poisoning (tool-sourced write, later recall — matched on digests), multi-agent cascade (consequential step downstream of a flagged agent) |
+| 3 Local LLM judge | only high-consequence or already-flagged steps | injected instruction, goal drift vs the session objective, exfiltration, credential exposure |
+
+## The plaintext boundary
+
+Plaintext content exists only in memory during one ingest call. The
+collector signs a minimized copy; the engine reads plaintext for credential
+patterns and, on risky steps, hands it to the judge (Ollama, local). The
+session objective used for goal drift is held in a bounded in-memory map with
+a TTL. Detections carry fixed notes, catalog ids, enum reasons, ids, pattern
+names and integer confidences — never content. The judge's reply must parse as
+an enum-only JSON verdict; anything else is "no verdict", never a finding.
 
 ## The shared core
 

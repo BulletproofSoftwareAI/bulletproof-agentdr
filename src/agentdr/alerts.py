@@ -1,0 +1,83 @@
+"""Alerting: detections at or above a severity threshold become alerts.
+
+Every alert is a signed ``alert`` record in the ledger (readable at
+``GET /v1/alerts``). When ``AGENTDR_ALERT_WEBHOOK`` is set, each alert is also
+POSTed in the suite's event-router wire shape (category ``security``, type
+``agentdr.alert``) from a bounded background queue: best effort, never blocking
+ingest; a full queue or a failed POST is counted, not retried forever.
+"""
+
+from __future__ import annotations
+
+import queue
+import threading
+from collections import defaultdict
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+import httpx
+
+RANK = {"low": 0, "medium": 1, "high": 2}
+
+
+class Alerter:
+    def __init__(self, threshold: str = "high", webhook: Optional[str] = None,
+                 token: Optional[str] = None, max_queue: int = 1000,
+                 client: Optional[httpx.Client] = None):
+        if threshold not in RANK:
+            raise ValueError(f"alert threshold must be one of {sorted(RANK)}")
+        self.threshold = threshold
+        self.webhook = webhook
+        self.counters: dict[str, int] = defaultdict(int)
+        self._headers = {"Authorization": f"Bearer {token}"} if token else {}
+        self._client = client or httpx.Client(timeout=5.0)
+        self._q: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=max_queue)
+        if webhook:
+            threading.Thread(target=self._worker, name="agentdr-alerts", daemon=True).start()
+
+    def qualifies(self, detections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        floor = RANK[self.threshold]
+        return [d for d in detections if RANK.get(d.get("severity", "low"), 0) >= floor]
+
+    def build(self, *, record_id: str, trace_id: str, agent_id: str, mode: str,
+              detections: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"record_id": record_id, "trace_id": trace_id, "agent_id": agent_id,
+                "mode": mode, "signals": sorted({d["signal"] for d in detections}),
+                "severity": max((d["severity"] for d in detections), key=lambda s: RANK[s]),
+                "detections": detections}
+
+    def emit(self, alert: dict[str, Any]) -> None:
+        self.counters["alerts"] += 1
+        if not self.webhook:
+            return
+        try:
+            self._q.put_nowait(alert)
+        except queue.Full:
+            self.counters["alerts_dropped"] += 1
+
+    def _worker(self) -> None:
+        while True:
+            alert = self._q.get()
+            event = {
+                "category": "security", "type": "agentdr.alert", "source": "agentdr",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "correlation_id": alert["trace_id"], "payload": alert,
+            }
+            try:
+                self._client.post(self.webhook, json=event, headers=self._headers).raise_for_status()
+                self.counters["alerts_delivered"] += 1
+            except Exception:  # noqa: BLE001 - best effort
+                self.counters["alerts_failed"] += 1
+            finally:
+                self._q.task_done()
+
+    def drain(self, timeout_s: float = 5.0) -> None:
+        """Wait for queued webhook posts (tests, shutdown)."""
+        done = threading.Event()
+
+        def _join() -> None:
+            self._q.join()
+            done.set()
+
+        threading.Thread(target=_join, daemon=True).start()
+        done.wait(timeout_s)

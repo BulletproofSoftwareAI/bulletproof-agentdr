@@ -15,8 +15,8 @@ One repo, five components, each a standalone package over a shared core:
 
 - **collector** — ingest the event-router feed and OTel GenAI spans; persist to a signed ledger. *(Phase 0)*
 - **normalizer** — map raw telemetry to the canonical agent-event. *(Phase 0)*
-- **graph** — session, provenance and delegation correlation (Memgraph). *(Phase 1)*
-- **detect** — tiered engine: deterministic policy → baseline → local LLM judge. *(Phase 1)*
+- **graph** — session, provenance and delegation correlation (in-memory, or shared Memgraph). *(Phase 1)*
+- **detect** — tiered engine: deterministic policy → session/behavioral → local LLM judge, over a versioned catalog. *(Phase 1)*
 - **respond** — graduated, identity-bound response via the broker. *(Phase 2)*
 
 `src/agentdr/_core/` is the proto-`bulletproof-core`: `canonical`, `ids`,
@@ -60,8 +60,8 @@ curl -s localhost:8701/v1/ledger/verify -H "Authorization: Bearer $READ_TOKEN"
 
 | Phase | What | Where |
 | --- | --- | --- |
-| 0 | Collector, canonical schema, signed ledger, read-only console | `src/agentdr/` |
-| 1 | Correlation graph, tiered detection, threat catalog | `graph/`, `detect/` |
+| 0 | Collector, canonical schema, signed ledger, read-only console, token auth, content minimization — **shipped** | `src/agentdr/` |
+| 1 | Correlation graph, tiered detection (3 tiers), 9-behavior catalog, alerting — **shipped, shadow-only** | `graph/`, `detect/`, `alerts.py` |
 | 2 | Response via broker freeze/escalations | `respond/` |
 | 3 | A2A/delegation detections, SIEM federation, multi-tenant | — |
 

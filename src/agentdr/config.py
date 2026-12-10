@@ -5,6 +5,14 @@ AGENTDR_MODE       shadow | enforce (default shadow)
 AGENTDR_BROKER_URL the authz broker base url (for Respond + feed ingest)
 AGENTDR_BROKER_TOKEN  bearer token for the broker
 AGENTDR_TOKENS_FILE   this node's API tokens (default <data dir>/tokens.yaml)
+AGENTDR_JUDGE_URL     Ollama base url for the tier-3 judge (unset = judge off)
+AGENTDR_JUDGE_MODEL   model the judge uses (default llama3.2)
+AGENTDR_JUDGE_TIMEOUT_S  seconds per judge call (default 20)
+AGENTDR_MEMGRAPH_URI  bolt url of a shared Memgraph (unset = in-memory graph)
+AGENTDR_MEMGRAPH_USER / AGENTDR_MEMGRAPH_PASSWORD  Memgraph auth, if enabled
+AGENTDR_ALERT_THRESHOLD  low | medium | high (default high)
+AGENTDR_ALERT_WEBHOOK    POST alerts here in the event-router wire shape
+AGENTDR_ALERT_WEBHOOK_TOKEN  bearer token for that webhook
 """
 
 from __future__ import annotations
@@ -21,6 +29,15 @@ class Config:
     broker_url: str | None
     broker_token: str | None
     tokens_file: Path | None = None
+    judge_url: str | None = None
+    judge_model: str = "llama3.2"
+    judge_timeout_s: float = 20.0
+    memgraph_uri: str | None = None
+    memgraph_user: str | None = None
+    memgraph_password: str | None = None
+    alert_threshold: str = "high"
+    alert_webhook: str | None = None
+    alert_webhook_token: str | None = None
 
     @property
     def key_path(self) -> Path:
@@ -48,4 +65,13 @@ class Config:
             broker_url=os.environ.get("AGENTDR_BROKER_URL"),
             broker_token=os.environ.get("AGENTDR_BROKER_TOKEN"),
             tokens_file=Path(tokens_file) if tokens_file else None,
+            judge_url=os.environ.get("AGENTDR_JUDGE_URL") or None,
+            judge_model=os.environ.get("AGENTDR_JUDGE_MODEL", "llama3.2"),
+            judge_timeout_s=float(os.environ.get("AGENTDR_JUDGE_TIMEOUT_S", "20")),
+            memgraph_uri=os.environ.get("AGENTDR_MEMGRAPH_URI") or None,
+            memgraph_user=os.environ.get("AGENTDR_MEMGRAPH_USER") or None,
+            memgraph_password=os.environ.get("AGENTDR_MEMGRAPH_PASSWORD") or None,
+            alert_threshold=os.environ.get("AGENTDR_ALERT_THRESHOLD", "high"),
+            alert_webhook=os.environ.get("AGENTDR_ALERT_WEBHOOK") or None,
+            alert_webhook_token=os.environ.get("AGENTDR_ALERT_WEBHOOK_TOKEN") or None,
         )

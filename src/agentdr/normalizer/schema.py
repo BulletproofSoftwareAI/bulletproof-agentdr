@@ -12,7 +12,7 @@ from typing import Any
 
 from .._core.ids import new_id
 from .._core.wire import RouterEvent
-from ..models import AgentEvent, Consequence, Identity, Origin, SpanKind
+from ..models import AgentEvent, Consequence, Identity, Origin, Sensitivity, SinkTrust, SpanKind
 
 # OTel GenAI operation name -> our span kind.
 _OTEL_OP_KIND = {
@@ -32,7 +32,28 @@ def _identity(attrs: dict[str, Any]) -> Identity:
         principal=attrs.get("bulletproof.principal"),
         token_id=attrs.get("bulletproof.token_id"),
         scope=attrs.get("bulletproof.scope"),
+        delegated_by=attrs.get("bulletproof.delegated_by"),
     )
+
+
+def _enum_or_none(enum, value):
+    try:
+        return enum(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+def _extensions(attrs: dict[str, Any]) -> dict[str, Any]:
+    """The suite's `bulletproof.*` detection fields; unknown values become None."""
+    model = attrs.get("gen_ai.response.model") or attrs.get("gen_ai.request.model")
+    fingerprint = attrs.get("bulletproof.fingerprint")
+    if not fingerprint and model:
+        fingerprint = f"{attrs.get('gen_ai.agent.id') or attrs.get('bulletproof.agent_id') or 'unknown'}@{model}"
+    return {
+        "sink_trust": _enum_or_none(SinkTrust, attrs.get("bulletproof.sink_trust")),
+        "data_sensitivity": _enum_or_none(Sensitivity, attrs.get("bulletproof.data_sensitivity")),
+        "fingerprint": fingerprint,
+    }
 
 
 def from_otel_span(span: dict[str, Any], emitter: str = "otel") -> AgentEvent:
@@ -53,12 +74,16 @@ def from_otel_span(span: dict[str, Any], emitter: str = "otel") -> AgentEvent:
         tool=attrs.get("gen_ai.tool.name"),
         attrs={k: v for k, v in attrs.items() if k.startswith("gen_ai.")},
         emitter=emitter,
+        **_extensions(attrs),
     )
 
 
 def from_router_event(event: RouterEvent) -> AgentEvent:
     """Map a `bulletproof-event-router` event (e.g. from the broker feed) to an AgentEvent."""
-    p = event.payload
+    # Router payloads use plain keys (`origin`, `tool`); accept `bulletproof.*`
+    # spellings too, with the namespaced key winning when both are present.
+    p = {**{f"bulletproof.{k}": v for k, v in event.payload.items()
+            if not k.startswith(("bulletproof.", "gen_ai."))}, **event.payload}
     kind_raw = p.get("kind") or p.get("span_kind") or "reason"
     try:
         kind = SpanKind(kind_raw)
@@ -76,4 +101,5 @@ def from_router_event(event: RouterEvent) -> AgentEvent:
         tool=p.get("tool") or p.get("verb"),
         attrs={k: v for k, v in p.items() if k.startswith("gen_ai.")},
         emitter=event.source,
+        **_extensions(p),
     )

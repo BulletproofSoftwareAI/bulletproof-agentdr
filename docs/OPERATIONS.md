@@ -21,6 +21,28 @@ Environment:
 | `AGENTDR_MODE` | `shadow` | `shadow` records, `enforce` acts |
 | `AGENTDR_BROKER_URL` | — | broker base URL for Respond + feed ingest |
 | `AGENTDR_BROKER_TOKEN` | — | bearer token for the broker |
+| `AGENTDR_JUDGE_URL` | — (judge off) | Ollama base URL for the tier-3 judge, e.g. `http://127.0.0.1:11434` |
+| `AGENTDR_JUDGE_MODEL` | `llama3.2` | model the judge calls |
+| `AGENTDR_JUDGE_TIMEOUT_S` | `20` | seconds per judge call; on timeout the step is not judged (fail-open, counted) |
+| `AGENTDR_MEMGRAPH_URI` | — (in-memory) | Bolt URL of a shared Memgraph; needs `pip install 'bulletproof-agentdr[memgraph]'` |
+| `AGENTDR_MEMGRAPH_USER` / `_PASSWORD` | — | Memgraph auth, if enabled |
+| `AGENTDR_ALERT_THRESHOLD` | `high` | lowest severity that becomes an alert: `low`, `medium`, `high` |
+| `AGENTDR_ALERT_WEBHOOK` | — | POST each alert here in the event-router wire shape |
+| `AGENTDR_ALERT_WEBHOOK_TOKEN` | — | bearer token for that webhook |
+
+## Detection
+
+The catalog (`src/agentdr/detect/catalog.yaml`) is versioned content: each
+entry's severity, framework mapping, response hint and thresholds live there,
+and every detection record carries the catalog version. `GET /v1/catalog`
+shows the loaded catalog; `GET /v1/stats` shows the graph backend, judge model
+and counters (`judged`, `judge_unavailable`, `judge_unparseable`, `alerts`,
+`alerts_delivered`, `alerts_failed`, `alerts_dropped`). Watch
+`judge_unavailable`: a down judge never blocks ingest, it only stops tier 3.
+
+The judge sees plaintext in memory on high-consequence or already-flagged
+steps only. Point it at a local model; a hosted endpoint would send prompt and
+tool content off the host.
 
 ## Tokens
 
@@ -33,6 +55,8 @@ compared in constant time. With no tokens file every protected endpoint answers
 | `ingest` | `POST /v1/ingest/router`, `POST /v1/ingest/otel` |
 | `auditor` | `GET /v1/feed`, `GET /v1/records/{id}`, `GET /v1/ledger/verify` |
 | `operator` | everything `auditor` can (response actions arrive in Phase 2) |
+
+`auditor` and `operator` also read `GET /v1/alerts`, `GET /v1/stats` and `GET /v1/catalog`.
 
 ```bash
 agentdr token create --name orchestrator-hooks --role ingest   # printed once

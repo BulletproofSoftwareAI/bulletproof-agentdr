@@ -9,10 +9,28 @@ Known limits of the Phase-0 scaffold, to close before production.
   no revocation endpoint yet. Remove the entry and restart to revoke.
 - **SQLite triggers are a second line, not the first.** The hash chain is what
   makes tampering *detectable*; the triggers only make casual edits fail.
-- **The detector is attack surface.** The LLM-judge tier (Phase 1) is itself
-  injectable and over-triggers on security vocabulary — run it shadow, judge
-  only high-consequence steps, and keep a human on ambiguous calls. It sees
-  digests, not content, unless a later phase adds a deliberate, audited path.
+- **The detector is attack surface.** The LLM judge is itself injectable and
+  over-triggers on security vocabulary. Mitigations in place: it runs only on
+  high-consequence or already-flagged steps, content is fenced as data, the
+  reply must be an enum-only JSON verdict, and everything stays shadow. Keep a
+  human on ambiguous calls before any enforce mode.
+- **The judge sees plaintext, in memory.** On risky steps the judge receives
+  prompt/tool content during ingest; the session objective for goal drift is
+  held in memory (bounded, 1 h TTL). Nothing it sees is persisted, so old
+  sessions cannot be re-judged. A remote `AGENTDR_JUDGE_URL` would send that
+  content off the host — use a local model.
+- **Behavioral thresholds, not learned baselines.** Runaway-loop rate and
+  repeat thresholds are catalog values keyed by agent/model fingerprint and
+  kept in memory (reset on restart). Learned per-fingerprint baselines
+  (vector store) are later work.
+- **The Memgraph backend grows without bound.** Step, event and taint nodes
+  are not expired yet; prune `AgentDR*` nodes on a schedule for long-running
+  deployments. The in-memory graph is bounded (most recent 10,000 sessions).
+- **Credential patterns are a fixed list.** `detect/engine.py` covers common
+  token shapes; anything else relies on the judge's `credential_exposure`.
+- **Catalog mappings are framework-level.** `maps_to` follows the PRD
+  ("OWASP LLM01; ATLAS"); technique-level ATLAS ids are added only once
+  checked against the ATLAS matrix.
 - **The ledger self-reports its emitter.** Trust comes from signing at the
   runtime wrapper; an agent must never be the emitter of its own records. An
   `ingest` token proves the caller is a configured collector, not that the

@@ -52,7 +52,20 @@ class Identity(BaseModel):
     agent_id: str = Field(description="Non-human identity of the acting agent")
     principal: Optional[str] = Field(default=None, description="Human principal it acts for")
     token_id: Optional[str] = Field(default=None, description="AAB capability/token id")
-    scope: Optional[str] = Field(default=None, description="Granted scope on that token")
+    scope: Optional[str] = Field(default=None, description="Granted scope on that token (space-separated tools/verbs)")
+    delegated_by: Optional[str] = Field(default=None, description="Agent that delegated this work (A2A parent)")
+
+
+class SinkTrust(str, Enum):
+    trusted = "trusted"
+    untrusted = "untrusted"
+
+
+class Sensitivity(str, Enum):
+    public = "public"
+    internal = "internal"
+    sensitive = "sensitive"
+    secret = "secret"
 
 
 class AgentEvent(BaseModel):
@@ -65,6 +78,9 @@ class AgentEvent(BaseModel):
     origin: Origin = Origin.unknown
     consequence: Consequence = Consequence.read_only
     tool: Optional[str] = None
+    sink_trust: Optional[SinkTrust] = Field(default=None, description="Trust of the destination this step sends data to")
+    data_sensitivity: Optional[Sensitivity] = Field(default=None, description="Highest sensitivity of data the step handles")
+    fingerprint: Optional[str] = Field(default=None, description="Agent/prompt/model fingerprint that keys behavioral baselines")
     attrs: dict[str, Any] = Field(default_factory=dict, description="Raw gen_ai.* attributes")
     emitter: str = Field(description="Who produced this record (never the agent itself)")
 

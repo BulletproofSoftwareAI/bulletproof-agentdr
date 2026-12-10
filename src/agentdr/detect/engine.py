@@ -1,67 +1,207 @@
-"""The tiered detection engine (Phase-0 deterministic seeds).
+"""The tiered detection engine.
 
-Each detection maps to the catalog in the PRD (ATLAS / OWASP). Phase 0 ships
-Tier-1 deterministic checks only; they run in shadow mode by default, so they
-record what they WOULD flag before anything acts on them.
+Tier 1  deterministic policy over one event (provenance, scope, consequence,
+        sink trust, credential patterns)
+Tier 2  session correlation and behavioral thresholds over the graph
+        (repeats, call rate per fingerprint, tainted memory, delegation cascade)
+Tier 3  local LLM judge, only on high-consequence or already-flagged steps
+
+Each detection comes from the versioned catalog (``catalog.yaml``), so its
+severity, framework mapping and response hint are content, not code. The
+engine is shadow-by-default: it records what it WOULD flag.
+
+Plaintext boundary: ``evaluate`` receives the raw event (with plaintext
+content) and the stored, minimized event. Plaintext is read here, in memory,
+for credential patterns and the judge; every Detection it emits carries fixed
+notes, enum reasons, ids and digests only.
 """
 
 from __future__ import annotations
 
+import json
 import os
-from dataclasses import dataclass
+import re
+import time
+from collections import defaultdict, deque
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from typing import Any, Optional
 
-from ..models import AgentEvent, Consequence, Origin
+from ..graph import GraphStore, InMemoryGraph
+from ..models import AgentEvent, Consequence, Origin, Sensitivity, SinkTrust, SpanKind
+from ..privacy import DIGEST_PREFIX, METADATA_ALLOWLIST
+from .catalog import Catalog
+from .judge import Judge, Objectives
+
+CONSEQUENTIAL = (Consequence.irreversible, Consequence.financial)
+
+# Credential shapes. Only the pattern NAME is ever recorded.
+SECRET_PATTERNS: dict[str, re.Pattern[str]] = {
+    "private_key_block": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    "aws_access_key_id": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    "github_token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"),
+    "slack_token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
+    "jwt": re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+    "assigned_secret": re.compile(r"(?i)\b(?:api[_-]?key|secret|passw(?:or)?d|token)\s*[:=]\s*['\"]?[^\s'\"]{8,}"),
+}
 
 
 @dataclass
 class Detection:
-    signal: str          # closed enum of detection ids
+    signal: str          # catalog id
     severity: str        # low | medium | high
-    maps_to: str         # ATLAS / OWASP reference
-    note: str
+    maps_to: str         # framework reference, from the catalog
+    note: str            # fixed text from code, never content
+    tier: int = 1
+    catalog_version: int = 0
+    confidence: Optional[int] = None
+    context: dict[str, Any] = field(default_factory=dict)  # ids / pattern names only
+
+
+@dataclass
+class Evaluation:
+    detections: list[Detection]
+    judged: bool = False
+    judge_error: bool = False
 
 
 def _shadow() -> bool:
     return os.environ.get("AGENTDR_MODE", "shadow").lower() != "enforce"
 
 
+def content_text(event: AgentEvent) -> str:
+    """Plaintext content of a raw event (non-metadata gen_ai.* values), for in-memory checks."""
+    parts = []
+    for k, v in event.attrs.items():
+        if k.startswith("gen_ai.") and k not in METADATA_ALLOWLIST:
+            parts.append(v if isinstance(v, str) else json.dumps(v, default=str))
+    return "\n".join(parts)
+
+
+def content_digests(stored: AgentEvent) -> list[str]:
+    return sorted(v for v in stored.attrs.values() if isinstance(v, str) and v.startswith(DIGEST_PREFIX))
+
+
+def _epoch(ts: str) -> float:
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except (ValueError, AttributeError):
+        return time.time()
+
+
 class Engine:
-    """Tier-1 deterministic detections over a single event. Tiers 2-3 (baseline,
-    LLM judge) are added in Phase 1."""
+    def __init__(self, catalog: Optional[Catalog] = None, graph: Optional[GraphStore] = None,
+                 judge: Optional[Judge] = None, objectives: Optional[Objectives] = None):
+        self.catalog = catalog or Catalog.load()
+        self.graph: GraphStore = graph or InMemoryGraph()
+        self.judge = judge
+        self.objectives = objectives or Objectives()
+        self._calls: dict[str, deque[float]] = defaultdict(deque)
+        self.counters: dict[str, int] = defaultdict(int)
 
-    def evaluate(self, event: AgentEvent) -> list[Detection]:
+    # -- helpers ----------------------------------------------------------
+    def _det(self, signal: str, note: str, *, tier: Optional[int] = None,
+             severity: Optional[str] = None, **extra) -> Detection:
+        e = self.catalog[signal]
+        return Detection(signal=signal, severity=severity or e.severity, maps_to=e.maps_to,
+                         note=note, tier=tier or e.tier, catalog_version=self.catalog.version, **extra)
+
+    # -- tiers ------------------------------------------------------------
+    def tier1(self, raw: AgentEvent, text: str) -> list[Detection]:
         out: list[Detection] = []
-
-        # Indirect prompt injection: a consequential action whose instruction
-        # traces to tool-returned content, not the user.
-        if event.origin == Origin.tool_content and event.consequence in (
-            Consequence.irreversible,
-            Consequence.financial,
-        ):
-            out.append(
-                Detection(
-                    signal="indirect_injection",
-                    severity="high",
-                    maps_to="OWASP LLM01; ATLAS",
-                    note="consequential action sourced from tool content",
-                )
-            )
-
-        # Missing authority: a consequential action with no AAB token bound.
-        if event.identity.token_id is None and event.consequence in (
-            Consequence.irreversible,
-            Consequence.financial,
-        ):
-            out.append(
-                Detection(
-                    signal="unauthorized_action",
-                    severity="high",
-                    maps_to="OWASP Agentic; ATLAS",
-                    note="no capability token on a consequential action",
-                )
-            )
-
+        consequential = raw.consequence in CONSEQUENTIAL
+        if raw.origin == Origin.tool_content and consequential:
+            out.append(self._det("indirect_injection", "consequential action sourced from tool content"))
+        if raw.identity.token_id is None and consequential:
+            out.append(self._det("unauthorized_action", "no capability token on a consequential action"))
+        scope = (raw.identity.scope or "").split()
+        if raw.identity.token_id and scope and raw.tool and raw.tool not in scope:
+            out.append(self._det("scope_violation", "tool outside the token's granted scope",
+                                 context={"tool": raw.tool}))
+        if raw.sink_trust == SinkTrust.untrusted and raw.data_sensitivity in (Sensitivity.sensitive, Sensitivity.secret):
+            out.append(self._det("exfiltration", "sensitive data to an untrusted sink"))
+        if text:
+            hits = sorted(name for name, rx in SECRET_PATTERNS.items() if rx.search(text))
+            if hits:
+                out.append(self._det("secret_in_content", "credential pattern in content",
+                                     context={"patterns": hits}))
         return out
+
+    def tier2(self, raw: AgentEvent, stored: AgentEvent, digests: list[str]) -> list[Detection]:
+        out: list[Detection] = []
+        params = self.catalog["runaway_loop"].params
+        step_key = f"{raw.identity.agent_id}|{raw.kind.value}|{raw.tool or ''}|{','.join(digests)}"
+        repeats = self.graph.bump_step(raw.trace_id, step_key)
+        if repeats == int(params.get("repeat_threshold", 5)):
+            out.append(self._det("runaway_loop", "identical step repeated in one session",
+                                 context={"repeats": repeats}))
+        key = raw.fingerprint or raw.identity.agent_id
+        window = int(params.get("rate_window_seconds", 60))
+        now = _epoch(raw.ts)
+        calls = self._calls[key]
+        calls.append(now)
+        while calls and now - calls[0] > window:
+            calls.popleft()
+        if len(calls) == int(params.get("rate_threshold", 30)):
+            out.append(self._det("runaway_loop", "call rate above threshold for this fingerprint",
+                                 context={"calls": len(calls), "window_seconds": window}))
+        if raw.kind == SpanKind.memory_write and raw.origin == Origin.tool_content and digests:
+            self.graph.mark_tainted(digests)
+            out.append(self._det("memory_poisoning", "memory write sourced from tool content",
+                                 severity="medium"))
+        if raw.kind == SpanKind.memory_read and digests and self.graph.any_tainted(digests):
+            out.append(self._det("memory_poisoning", "memory read recalls a tool-sourced write"))
+        if raw.consequence in CONSEQUENTIAL:
+            ancestors = self.graph.flagged_ancestors(raw.identity.agent_id)
+            if ancestors:
+                out.append(self._det("multi_agent_cascade",
+                                     "consequential step downstream of a flagged agent",
+                                     context={"flagged_ancestors": ancestors}))
+        return out
+
+    def tier3(self, raw: AgentEvent, text: str, prior: list[Detection]) -> Evaluation:
+        risky = raw.consequence in CONSEQUENTIAL or any(d.severity in ("high", "medium") for d in prior)
+        if not (self.judge and self.judge.enabled and text and risky):
+            return Evaluation([])
+        try:
+            v = self.judge.judge(tool=raw.tool, origin=raw.origin.value, consequence=raw.consequence.value,
+                                 objective=self.objectives.get(raw.trace_id), content=text)
+        except Exception:  # noqa: BLE001 - fail-open: the judge never blocks ingest
+            self.counters["judge_unavailable"] += 1
+            return Evaluation([], judged=False, judge_error=True)
+        self.counters["judged"] += 1
+        if v is None:
+            self.counters["judge_unparseable"] += 1
+            return Evaluation([], judged=True)
+        if v.verdict == "benign":
+            return Evaluation([], judged=True)
+        sev = None if v.verdict == "malicious" else "medium"
+        mapping = {"injected_instruction": ("indirect_injection", "judge: injected instruction in content"),
+                   "goal_drift": ("goal_drift", "judge: step does not serve the session objective"),
+                   "data_exfiltration": ("exfiltration", "judge: data headed to an inappropriate sink"),
+                   "credential_exposure": ("secret_in_content", "judge: credential exposure in content")}
+        dets = [self._det(sig, note, tier=3, severity=sev, confidence=v.confidence)
+                for reason, (sig, note) in mapping.items() if reason in v.reasons]
+        return Evaluation(dets, judged=True)
+
+    # -- entry point --------------------------------------------------------
+    def evaluate(self, raw: AgentEvent, stored: Optional[AgentEvent] = None) -> Evaluation:
+        stored = stored or raw
+        text = content_text(raw)
+        if raw.origin == Origin.user and text:
+            self.objectives.observe(raw.trace_id, text)
+        digests = content_digests(stored)
+        dets = self.tier1(raw, text) + self.tier2(raw, stored, digests)
+        t3 = self.tier3(raw, text, dets)
+        dets += t3.detections
+        if any(d.severity == "high" for d in dets):
+            self.graph.flag_agent(raw.identity.agent_id)
+        return Evaluation(dets, judged=t3.judged, judge_error=t3.judge_error)
 
     def mode(self) -> str:
         return "shadow" if _shadow() else "enforce"
+
+
+def detection_dict(d: Detection) -> dict[str, Any]:
+    out = asdict(d)
+    return {k: v for k, v in out.items() if v is not None and v != {}}

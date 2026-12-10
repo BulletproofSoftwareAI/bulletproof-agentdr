@@ -9,10 +9,14 @@ Phase 0 surface (role required; see :mod:`agentdr.auth`):
   GET  /v1/records/{id}    auditor | operator  read one signed ledger record
   GET  /v1/ledger/verify   auditor | operator  verify the hash chain
   GET  /v1/feed            auditor | operator  recent agent-events
+  GET  /v1/alerts          auditor | operator  recent alerts
+  GET  /v1/stats           auditor | operator  engine, judge and alert counters
+  GET  /v1/catalog         auditor | operator  the loaded detection catalog
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -22,11 +26,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from . import __version__
 from ._core.crypto import SigningKey
 from ._core.ledger import Ledger
+from .alerts import Alerter
 from .auth import TokenEntry, TokenStore
 from .collector import Collector
 from .config import Config
-from .detect import Engine
-from .graph import Correlator
+from .detect import Engine, Judge, detection_dict
+from .graph import GraphStore, InMemoryGraph
 from .normalizer import from_otel_span, from_router_event
 from .privacy import ContentHasher
 from ._core.wire import RouterEvent
@@ -45,20 +50,49 @@ class Plane:
             self.key.save(config.key_path)
         self.ledger = Ledger(config.ledger_path, self.key)
         self.collector = Collector(self.ledger, ContentHasher.load_or_create(config.privacy_key_path))
-        self.engine = Engine()
-        self.correlator = Correlator()
+        self.graph = self._graph(config)
+        judge = Judge(config.judge_url, config.judge_model, config.judge_timeout_s) if config.judge_url else None
+        self.engine = Engine(graph=self.graph, judge=judge)
+        self.alerter = Alerter(config.alert_threshold, config.alert_webhook, config.alert_webhook_token)
 
-    def ingest(self, event) -> dict[str, Any]:
-        # Downstream of the collector only the minimized event exists.
-        event, record = self.collector.ingest_event(event)
-        self.correlator.add(event)
-        detections = [d.__dict__ for d in self.engine.evaluate(event)]
+    @staticmethod
+    def _graph(config: Config) -> GraphStore:
+        if config.memgraph_uri:
+            from .graph.memgraph import MemgraphGraph
+
+            return MemgraphGraph(config.memgraph_uri, config.memgraph_user, config.memgraph_password)
+        return InMemoryGraph()
+
+    def ingest(self, raw) -> dict[str, Any]:
+        # The raw event (with plaintext) is only ever held here, in memory: the
+        # collector signs the minimized copy, the engine reads plaintext for
+        # credential patterns and the judge, and emits enum/id-only detections.
+        stored, record = self.collector.ingest_event(raw)
+        self.graph.add_event(stored)
+        evaluation = self.engine.evaluate(raw, stored)
+        detections = [detection_dict(d) for d in evaluation.detections]
+        alerted = False
         if detections:
             # Shadow by default: detections are recorded, not acted on.
             self.ledger.append("detections", {"record_id": record["record_id"],
                                                "mode": self.engine.mode(),
+                                               "catalog_version": self.engine.catalog.version,
                                                "detections": detections})
-        return {"record_id": record["record_id"], "seq": record["seq"], "detections": detections}
+            qualifying = self.alerter.qualifies(detections)
+            if qualifying:
+                alert = self.alerter.build(record_id=record["record_id"], trace_id=stored.trace_id,
+                                           agent_id=stored.identity.agent_id, mode=self.engine.mode(),
+                                           detections=qualifying)
+                self.ledger.append("alert", alert)
+                self.alerter.emit(alert)
+                alerted = True
+        return {"record_id": record["record_id"], "seq": record["seq"],
+                "detections": detections, "alert": alerted}
+
+    def records(self, kind: str, limit: int) -> list[dict[str, Any]]:
+        rows = [r for r in self.ledger if r["kind"] == kind][-limit:]
+        return [{"seq": r["seq"], "record_id": r["record_id"], "ts": r["ts"],
+                 **json.loads(r["body"])["payload"]} for r in rows]
 
 
 def role(*allowed: str):
@@ -81,6 +115,7 @@ def build_app(config: Config | None = None, tokens: TokenStore | None = None) ->
     config = config or Config.from_env()
     plane = Plane(config)
     app = FastAPI(title="AgentDR", version=__version__)
+    app.state.plane = plane
     # Fail-closed: with no tokens file, no token authenticates.
     app.state.tokens = tokens if tokens is not None else TokenStore.load_or_empty(config.tokens_path)
     ingester = Depends(role("ingest"))
@@ -116,6 +151,25 @@ def build_app(config: Config | None = None, tokens: TokenStore | None = None) ->
     def feed(limit: int = 100, _c: TokenEntry = reader) -> dict[str, Any]:
         rows = [dict(r) for r in plane.ledger][-limit:]
         return {"events": rows}
+
+    @app.get("/v1/alerts")
+    def alerts(limit: int = 100, _c: TokenEntry = reader) -> dict[str, Any]:
+        return {"alerts": plane.records("alert", max(1, min(limit, 1000)))}
+
+    @app.get("/v1/stats")
+    def stats(_c: TokenEntry = reader) -> dict[str, Any]:
+        return {"mode": plane.engine.mode(),
+                "catalog_version": plane.engine.catalog.version,
+                "graph": type(plane.graph).__name__,
+                "judge": {"enabled": bool(plane.engine.judge and plane.engine.judge.enabled),
+                          "model": plane.engine.judge.model if plane.engine.judge else None},
+                "alert_threshold": plane.alerter.threshold,
+                "counters": {**plane.engine.counters, **plane.alerter.counters}}
+
+    @app.get("/v1/catalog")
+    def catalog(_c: TokenEntry = reader) -> dict[str, Any]:
+        c = plane.engine.catalog
+        return {"version": c.version, "detections": [e.__dict__ for e in c.entries.values()]}
 
     @app.get("/console", include_in_schema=False)
     def console():

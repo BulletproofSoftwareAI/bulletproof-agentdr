@@ -1,8 +1,8 @@
 """Graph: session, provenance and delegation correlation.
 
-Standalone: an in-memory session graph. Integrated: shared Memgraph, so a
-multi-agent cascade can be traced and attributed across the delegation chain.
-Phase 1.
+Standalone: an in-memory graph (``InMemoryGraph``). Integrated: a shared
+Memgraph (``graph.memgraph.MemgraphGraph``) when ``AGENTDR_MEMGRAPH_URI`` is
+set, so a multi-agent cascade can be traced across the delegation chain.
 """
 
-from .correlate import Correlator  # noqa: F401
+from .correlate import Correlator, GraphStore, InMemoryGraph  # noqa: F401
