@@ -1,0 +1,73 @@
+"""The canonical agent-event: AgentDR's normalized telemetry record.
+
+Distributed-tracing shaped (a task is a trace, a step is a span), anchored on
+the OpenTelemetry GenAI conventions, and extended with the four fields
+detection needs and plain observability omits: identity & delegation,
+provenance, consequence class, and integrity.
+
+Attributes under `attrs` carry the raw `gen_ai.*` keys through unchanged so the
+record stays portable to any OTel/OpenInference backend.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any, Optional
+
+from pydantic import BaseModel, Field
+
+
+class SpanKind(str, Enum):
+    session = "session"
+    plan = "plan"
+    reason = "reason"
+    llm = "llm"
+    tool_call = "tool_call"
+    tool_result = "tool_result"
+    memory_read = "memory_read"
+    memory_write = "memory_write"
+    retrieval = "retrieval"
+    a2a = "a2a"
+
+
+class Origin(str, Enum):
+    """Where the instruction behind this step came from. The field that makes
+    indirect prompt injection detectable."""
+
+    user = "user"
+    tool_content = "tool_content"
+    unknown = "unknown"
+
+
+class Consequence(str, Enum):
+    """Drives the fail-open vs fail-closed decision in Respond."""
+
+    read_only = "read_only"
+    reversible = "reversible"
+    irreversible = "irreversible"
+    financial = "financial"
+
+
+class Identity(BaseModel):
+    agent_id: str = Field(description="Non-human identity of the acting agent")
+    principal: Optional[str] = Field(default=None, description="Human principal it acts for")
+    token_id: Optional[str] = Field(default=None, description="AAB capability/token id")
+    scope: Optional[str] = Field(default=None, description="Granted scope on that token")
+
+
+class AgentEvent(BaseModel):
+    trace_id: str
+    span_id: str
+    parent_span_id: Optional[str] = None
+    ts: str
+    kind: SpanKind
+    identity: Identity
+    origin: Origin = Origin.unknown
+    consequence: Consequence = Consequence.read_only
+    tool: Optional[str] = None
+    attrs: dict[str, Any] = Field(default_factory=dict, description="Raw gen_ai.* attributes")
+    emitter: str = Field(description="Who produced this record (never the agent itself)")
+
+    def to_canonical(self) -> dict[str, Any]:
+        """A plain dict safe for the canonical encoder (no floats, enums as str)."""
+        return self.model_dump(mode="json", exclude_none=True)

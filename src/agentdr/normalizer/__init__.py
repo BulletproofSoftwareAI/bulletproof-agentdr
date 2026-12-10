@@ -1,0 +1,7 @@
+"""Normalizer: raw telemetry -> the canonical agent-event.
+
+Standalone: a pure library (map a dict, get an AgentEvent).
+Integrated: fed by the collector from the event-router feed and OTel spans.
+"""
+
+from .schema import from_otel_span, from_router_event  # noqa: F401

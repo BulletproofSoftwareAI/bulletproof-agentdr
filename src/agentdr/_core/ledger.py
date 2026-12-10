@@ -1,0 +1,122 @@
+"""Signed, hash-chained, append-only trace ledger.
+
+A compact adaptation of the broker's `ledger.py` (same record format and
+guarantees), used by the collector to persist every normalized agent-event as
+a tamper-evident record. Each record carries ``seq`` and ``prev_hash``
+(``sha256:`` of the previous full record, signature included) and is signed
+with the node's Ed25519 key over its canonical form without ``signature``.
+Deleting, reordering or editing any record breaks the chain; ``verify`` names
+the first broken ``seq``. SQLite triggers refuse UPDATE and DELETE as a second
+line of defence.
+
+Phase 0 uses SQLite per node (the broker proves this works). The production
+path lifts the broker's full ledger into `bulletproof-core` and can back it
+with Postgres when trace volume demands.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator, Optional
+
+from .canonical import canonical_bytes, sha256_tagged, without
+from .crypto import SigningKey, verify
+from .ids import new_id
+
+GENESIS_HASH = "sha256:" + "0" * 64
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS records (
+    seq       INTEGER PRIMARY KEY,
+    record_id TEXT NOT NULL UNIQUE,
+    ts        TEXT NOT NULL,
+    kind      TEXT NOT NULL,
+    body      TEXT NOT NULL,
+    prev_hash TEXT NOT NULL,
+    hash      TEXT NOT NULL,
+    signature TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS records_no_update
+    BEFORE UPDATE ON records BEGIN
+    SELECT RAISE(ABORT, 'ledger records are append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS records_no_delete
+    BEFORE DELETE ON records BEGIN
+    SELECT RAISE(ABORT, 'ledger records are append-only');
+END;
+"""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class Ledger:
+    def __init__(self, path: Path, key: SigningKey):
+        self._key = key
+        self._lock = threading.Lock()
+        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._db.executescript(_SCHEMA)
+        self._db.commit()
+
+    def append(self, kind: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Append one record and return it (seq, hashes and signature filled)."""
+        with self._lock:
+            row = self._db.execute("SELECT seq, hash FROM records ORDER BY seq DESC LIMIT 1").fetchone()
+            seq = (row["seq"] + 1) if row else 1
+            prev_hash = row["hash"] if row else GENESIS_HASH
+            record: dict[str, Any] = {
+                "seq": seq,
+                "record_id": new_id("rec"),
+                "ts": _now(),
+                "kind": kind,
+                "prev_hash": prev_hash,
+                "payload": payload,
+            }
+            record_hash = sha256_tagged(canonical_bytes(record))
+            signature = self._key.sign(canonical_bytes(record))
+            self._db.execute(
+                "INSERT INTO records (seq, record_id, ts, kind, body, prev_hash, hash, signature)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    seq,
+                    record["record_id"],
+                    record["ts"],
+                    kind,
+                    canonical_bytes(record).decode("utf-8"),
+                    prev_hash,
+                    record_hash,
+                    signature,
+                ),
+            )
+            self._db.commit()
+            return {**record, "hash": record_hash, "signature": signature}
+
+    def get(self, record_id: str) -> Optional[dict[str, Any]]:
+        row = self._db.execute("SELECT * FROM records WHERE record_id = ?", (record_id,)).fetchone()
+        return dict(row) if row else None
+
+    def __iter__(self) -> Iterator[sqlite3.Row]:
+        yield from self._db.execute("SELECT * FROM records ORDER BY seq")
+
+    def verify(self, public_hex: str) -> Optional[int]:
+        """Return the first broken ``seq``, or None if the chain is intact."""
+        prev_hash = GENESIS_HASH
+        for row in self:
+            import json
+
+            record = json.loads(row["body"])
+            if record.get("prev_hash") != prev_hash:
+                return row["seq"]
+            unsigned = without(record, "signature")
+            if sha256_tagged(canonical_bytes(unsigned)) != row["hash"]:
+                return row["seq"]
+            if not verify(public_hex, canonical_bytes(unsigned), row["signature"]):
+                return row["seq"]
+            prev_hash = row["hash"]
+        return None

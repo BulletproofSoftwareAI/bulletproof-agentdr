@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgentDR console</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 2rem; color: #1a1a1a; }
+    h1 { font-size: 1.1rem; }
+    .meta { color: #666; margin-bottom: 1rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #eee; font-variant-numeric: tabular-nums; }
+    th { color: #666; font-weight: 600; }
+    code { background: #f4f4f4; padding: 1px 4px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>AgentDR — recent agent-events</h1>
+  <div class="meta" id="meta">loading…</div>
+  <table><thead><tr><th>seq</th><th>ts</th><th>kind</th><th>record id</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <script>
+    async function load() {
+      const h = await (await fetch('/health')).json();
+      document.getElementById('meta').textContent =
+        `AgentDR ${h.version} · mode: ${h.mode} · read-only`;
+      const feed = await (await fetch('/v1/feed?limit=100')).json();
+      const rows = document.getElementById('rows');
+      for (const e of feed.events) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${e.seq}</td><td>${e.ts}</td><td><code>${e.kind}</code></td><td>${e.record_id}</td>`;
+        rows.appendChild(tr);
+      }
+    }
+    load().catch(err => { document.getElementById('meta').textContent = 'error: ' + err; });
+  </script>
+</body>
+</html>
