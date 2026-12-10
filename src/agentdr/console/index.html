@@ -3,80 +3,79 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
   <title>AgentDR console</title>
-  <style>
-    body { font: 14px system-ui, sans-serif; margin: 2rem; color: #1a1a1a; }
-    h1 { font-size: 1.1rem; }
-    .meta { color: #666; margin-bottom: 1rem; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #eee; font-variant-numeric: tabular-nums; }
-    th { color: #666; font-weight: 600; }
-    code { background: #f4f4f4; padding: 1px 4px; border-radius: 4px; }
-  </style>
+  <link rel="stylesheet" href="/console/console.css" />
+  <script src="/console/app.js" defer></script>
 </head>
 <body>
-  <h1>AgentDR — recent agent-events</h1>
-  <div class="meta" id="meta">loading…</div>
-  <form id="auth" hidden>
-    <label>Auditor or operator token
-      <input id="token" type="password" autocomplete="off" size="48" required />
-    </label>
-    <button type="submit">Show events</button>
-  </form>
-  <table><thead><tr><th>seq</th><th>ts</th><th>kind</th><th>record id</th></tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <script>
-    // The token lives only in this tab's sessionStorage and is cleared when the tab closes.
-    const KEY = 'agentdr-token';
-    const meta = document.getElementById('meta');
-    const form = document.getElementById('auth');
+  <section class="signin" id="signin" hidden>
+    <h1>AgentDR console</h1>
+    <p>Read-only. Sign in with an auditor or operator token. It is kept in this tab only and cleared when the tab closes.</p>
+    <form id="auth">
+      <label for="token">Token</label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false" required />
+      <p class="err" id="auth-err" role="alert"></p>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
 
-    function cell(text, code) {
-      const td = document.createElement('td');
-      const el = code ? document.createElement('code') : td;
-      el.textContent = text == null ? '' : String(text);  // never innerHTML: values are caller-supplied
-      if (code) td.appendChild(el);
-      return td;
-    }
+  <div class="wrap" id="app" hidden>
+    <header class="top">
+      <div class="brand">Agent<span>DR</span></div>
+      <div class="meta" id="meta"></div>
+      <div class="spacer"></div>
+      <span class="muted" id="updated"></span>
+      <button type="button" id="refresh">Refresh</button>
+      <button type="button" id="signout">Sign out</button>
+    </header>
 
-    let memToken = null;  // fallback when sessionStorage is blocked
-    function storedToken() {
-      try { return sessionStorage.getItem(KEY) || memToken; } catch { return memToken; }
-    }
+    <section class="tiles" id="tiles" aria-label="Node status"></section>
 
-    async function load() {
-      const h = await (await fetch('/health')).json();
-      meta.textContent = `AgentDR ${h.version} · mode: ${h.mode} · read-only`;
-      const token = storedToken();
-      if (!token) { form.hidden = false; return; }
-      const resp = await fetch('/v1/feed?limit=100', { headers: { Authorization: `Bearer ${token}` } });
-      if (resp.status === 401 || resp.status === 403) {
-        memToken = null;
-        try { sessionStorage.removeItem(KEY); } catch {}
-        form.hidden = false;
-        meta.textContent += resp.status === 401 ? ' · token rejected' : ' · token lacks the auditor or operator role';
-        return;
-      }
-      if (!resp.ok) throw new Error(`feed HTTP ${resp.status}`);
-      const feed = await resp.json();
-      form.hidden = true;
-      const rows = document.getElementById('rows');
-      rows.replaceChildren();
-      for (const e of feed.events) {
-        const tr = document.createElement('tr');
-        tr.append(cell(e.seq), cell(e.ts), cell(e.kind, true), cell(e.record_id));
-        rows.appendChild(tr);
-      }
-    }
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-alerts" aria-controls="view-alerts" aria-selected="true">Alerts</button>
+      <button type="button" role="tab" id="tab-sessions" aria-controls="view-sessions" aria-selected="false">Sessions</button>
+      <button type="button" role="tab" id="tab-catalog" aria-controls="view-catalog" aria-selected="false">Catalog</button>
+    </nav>
 
-    form.addEventListener('submit', ev => {
-      ev.preventDefault();
-      memToken = document.getElementById('token').value.trim();
-      try { sessionStorage.setItem(KEY, memToken); } catch {}
-      load().catch(err => { meta.textContent = 'error: ' + err; });
-    });
-    load().catch(err => { meta.textContent = 'error: ' + err; });
-  </script>
+    <section id="view-alerts" role="tabpanel" aria-labelledby="tab-alerts">
+      <div class="panel">
+        <div class="toolbar" id="sev-filter"><span class="label">Severity</span></div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Time</th><th>Severity</th><th>Signals</th><th>Agent</th><th>Session</th><th>Mode</th></tr></thead>
+            <tbody id="alert-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-sessions" role="tabpanel" aria-labelledby="tab-sessions" hidden>
+      <div class="sessions">
+        <div class="panel">
+          <div class="toolbar"><span class="label" id="session-count"></span></div>
+          <div class="slist" id="session-list"></div>
+        </div>
+        <div class="panel">
+          <div class="toolbar" id="session-head"></div>
+          <ol class="timeline" id="timeline"></ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-catalog" role="tabpanel" aria-labelledby="tab-catalog" hidden>
+      <div class="panel">
+        <div class="toolbar"><span class="label" id="catalog-head"></span></div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Behavior</th><th>Tier</th><th>Severity</th><th>Maps to</th><th>Response</th></tr></thead>
+            <tbody id="catalog-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <p class="foot" id="foot"></p>
+  </div>
 </body>
 </html>

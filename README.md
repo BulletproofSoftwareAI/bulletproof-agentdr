@@ -38,7 +38,7 @@ package both components depend on.
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
 .venv/bin/agentdr init node       # prints a `collector` and an `operator` token, once
-.venv/bin/agentdr serve           # http://127.0.0.1:8701/console (paste the operator token)
+.venv/bin/agentdr serve           # analyst console: http://127.0.0.1:8701/console (paste the operator token)
 ```
 
 Every `/v1/*` endpoint needs a bearer token; with no tokens file the node

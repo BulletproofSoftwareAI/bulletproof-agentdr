@@ -26,3 +26,36 @@ def test_tamper_is_detected(tmp_path):
     raw.close()
 
     assert ledger.verify(key.public_hex()) == 1
+
+
+def test_concurrent_reads_and_appends_on_shared_connection(tmp_path):
+    # The server reads the ledger from several worker threads at once (the
+    # console fires its API calls in parallel); reads must not interleave.
+    import threading
+
+    key = SigningKey.generate()
+    ledger = Ledger(tmp_path / "l.db", key)
+    for i in range(200):
+        ledger.append("agent_event", {"n": i})
+    errors = []
+
+    def reader():
+        try:
+            for _ in range(40):
+                rows = list(ledger)
+                assert [r["seq"] for r in rows] == list(range(1, len(rows) + 1))
+                assert ledger.get(rows[-1]["record_id"])["seq"] == rows[-1]["seq"]
+        except Exception as err:  # collected and asserted below
+            errors.append(repr(err))
+
+    def writer():
+        for i in range(50):
+            ledger.append("agent_event", {"w": i})
+
+    threads = [threading.Thread(target=reader) for _ in range(12)] + [threading.Thread(target=writer)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert ledger.verify(key.public_hex()) is None

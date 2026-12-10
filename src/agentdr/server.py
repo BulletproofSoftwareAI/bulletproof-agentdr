@@ -4,6 +4,7 @@ Phase 0 surface (role required; see :mod:`agentdr.auth`):
   GET  /health                         public
   GET  /.well-known/agentdr-node.json  public
   GET  /console                        public page; it asks for a token
+  GET  /console/{app.js,console.css}   public static assets (strict CSP)
   POST /v1/ingest/router   ingest              ingest one bulletproof-event-router event
   POST /v1/ingest/otel     ingest              ingest one OTel GenAI span
   GET  /v1/records/{id}    auditor | operator  read one signed ledger record
@@ -35,6 +36,10 @@ from .graph import GraphStore, InMemoryGraph
 from .normalizer import from_otel_span, from_router_event
 from .privacy import ContentHasher
 from ._core.wire import RouterEvent
+
+CONSOLE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+               "img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+CONSOLE_ASSETS = {"app.js": "text/javascript", "console.css": "text/css"}
 
 
 class Plane:
@@ -179,8 +184,20 @@ def build_app(config: Config | None = None, tokens: TokenStore | None = None) ->
         c = plane.engine.catalog
         return {"version": c.version, "detections": [e.__dict__ for e in c.entries.values()]}
 
+    # The console is static: no inline script or style, so it is served under a
+    # strict CSP that only lets it talk to this node.
+    console_dir = Path(__file__).parent / "console"
+    console_headers = {"Content-Security-Policy": CONSOLE_CSP, "X-Content-Type-Options": "nosniff",
+                       "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
+
     @app.get("/console", include_in_schema=False)
     def console():
-        return FileResponse(Path(__file__).parent / "console" / "index.html")
+        return FileResponse(console_dir / "index.html", headers=console_headers)
+
+    @app.get("/console/{asset}", include_in_schema=False)
+    def console_asset(asset: str):
+        if asset not in CONSOLE_ASSETS:
+            return JSONResponse({"error": "not_found"}, status_code=404)
+        return FileResponse(console_dir / asset, media_type=CONSOLE_ASSETS[asset], headers=console_headers)
 
     return app

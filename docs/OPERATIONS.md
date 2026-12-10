@@ -66,6 +66,26 @@ Restart `agentdr serve` after adding a token. `/health`,
 `/.well-known/agentdr-node.json` and the `/console` page itself stay public; the
 console asks for an auditor or operator token and keeps it only in that tab.
 
+## Console
+
+`/console` is the read-only analyst view, built only on the read APIs above
+(`/v1/stats`, `/v1/alerts`, `/v1/feed`, `/v1/catalog`, `/v1/ledger/verify`):
+
+- **Status tiles**: alerts by severity, sessions with detections, judge health
+  (judged / unavailable / unparseable, model), webhook delivery, graph backend,
+  and whether the ledger chain verifies.
+- **Alerts**: filter by severity; select one to open its session.
+- **Sessions**: agent-events grouped by trace, each step with origin,
+  consequence, sink and data sensitivity, and its detections (signal, tier,
+  severity, judge confidence, framework mapping). Sessions come from the last
+  500 ledger records.
+- **Catalog**: the loaded detection catalog and its version.
+
+It refreshes every 15 seconds while visible and never writes. The page is
+served with a strict Content-Security-Policy (`script-src 'self'`, no inline
+script or style, `connect-src 'self'`, `frame-ancestors 'none'`), and renders
+every ledger value as text, never as HTML.
+
 ## Content minimization
 
 Prompt and completion text never reaches the ledger. Before an event is

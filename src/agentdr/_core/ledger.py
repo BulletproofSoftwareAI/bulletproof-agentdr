@@ -97,12 +97,18 @@ class Ledger:
             self._db.commit()
             return {**record, "hash": record_hash, "signature": signature}
 
+    # One connection is shared by the server's worker threads, so reads take the
+    # same lock as append and fetch their rows before releasing it: two cursors
+    # interleaving on one connection return wrong rows or raise.
     def get(self, record_id: str) -> Optional[dict[str, Any]]:
-        row = self._db.execute("SELECT * FROM records WHERE record_id = ?", (record_id,)).fetchone()
+        with self._lock:
+            row = self._db.execute("SELECT * FROM records WHERE record_id = ?", (record_id,)).fetchone()
         return dict(row) if row else None
 
     def __iter__(self) -> Iterator[sqlite3.Row]:
-        yield from self._db.execute("SELECT * FROM records ORDER BY seq")
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM records ORDER BY seq").fetchall()
+        return iter(rows)
 
     def verify(self, public_hex: str) -> Optional[int]:
         """Return the first broken ``seq``, or None if the chain is intact."""
