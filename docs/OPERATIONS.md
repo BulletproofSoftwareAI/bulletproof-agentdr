@@ -65,5 +65,5 @@ false-positive rate is acceptable — the same posture as the orchestrator hooks
 
 ## Infra (integrated)
 
-Reuses the memory-mono compose: Postgres (trace store at volume), Memgraph
+Reuses the suite's service stack: Postgres (trace store at volume), Memgraph
 (graph), Qdrant (baselines), Ollama (local judge), n8n (response playbooks).

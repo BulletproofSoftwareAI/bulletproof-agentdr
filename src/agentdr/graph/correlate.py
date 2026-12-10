@@ -1,7 +1,7 @@
 """Correlate agent-events into a session + provenance graph.
 
 Phase-0 placeholder: an in-memory adjacency of spans by trace, enough to walk a
-session. Phase 1 backs this with Memgraph (from the memory-mono compose) and
+session. Phase 1 backs this with Memgraph (from the suite's service stack) and
 adds the delegation edges that make A2A cascade attribution possible.
 """
 
