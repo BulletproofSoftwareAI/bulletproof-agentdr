@@ -37,3 +37,27 @@ def test_image_base_is_pinned_by_digest_and_runs_unprivileged():
     assert re.search(r"^FROM \S+@sha256:[0-9a-f]{64}$", dockerfile, re.M)
     assert re.search(r"^USER 10001:10001$", dockerfile, re.M)
     assert "--require-hashes" in dockerfile
+
+
+DOCS = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+
+
+def _found(pattern):
+    """(file, captured version) for every match of ``pattern`` in the README and docs/."""
+    return [(p.relative_to(ROOT).as_posix(), m) for p in DOCS for m in re.findall(pattern, p.read_text(), re.M)]
+
+
+def test_readme_and_docs_name_the_version_being_released():
+    # The README at v0.4.2 still downloaded the v0.4.0 install.sh, so anyone following it
+    # installed a version without the 0.4.1 and 0.4.2 fixes. Every release a reader is told
+    # to download, verify or call "released" must be the package version; the release
+    # workflow refuses a tag other than v<__version__>, so a stale README cannot ship.
+    # (CHANGELOG.md is history and is not checked.)
+    installs = _found(r"releases/download/v([\w.+-]+)/install\.sh")
+    downloads = _found(r"releases/download/v([\w.+-]+)/")
+    images = _found(r"bulletproof-agentxdr:(\d[\w.+-]*)")
+    released = _found(r"^Released: \*\*([^*]+)\*\*")
+    for name, found in (("install.sh download", installs), ("image tag", images), ("Released line", released)):
+        assert any(f == "README.md" for f, _ in found), f"README has no {name}"
+    stale = sorted({(f, v) for f, v in downloads + images + released if v != __version__})
+    assert not stale, f"these name a release other than {__version__}: {stale}"
