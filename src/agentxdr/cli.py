@@ -1,9 +1,9 @@
-"""AgentDR CLI. Mirrors the broker's `aab` command shape.
+"""AgentXDR CLI. Mirrors the broker's `aab` command shape.
 
-    agentdr init node       create the node key, privacy key, ledger and first tokens
-    agentdr token create    mint an API token (printed once, stored as a hash)
-    agentdr serve           run the collector/control-plane HTTP node
-    agentdr verify-ledger   check the signed hash chain
+    agentxdr init node       create the node key, privacy key, ledger and first tokens
+    agentxdr token create    mint an API token (printed once, stored as a hash)
+    agentxdr serve           run the collector/control-plane HTTP node
+    agentxdr verify-ledger   check the signed hash chain
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def _token_create(config: Config, name: str, roles: list[str]) -> int:
         return 2
     print(f"token {name} {sorted(roles)} added to {config.tokens_path} (shown once):")
     print(token)
-    print("restart `agentdr serve` to load it")
+    print("restart `agentxdr serve` to load it")
     return 0
 
 
@@ -73,14 +73,14 @@ def _serve(config: Config, host: str, port: int) -> int:
 
     if not config.tokens_path.exists():
         print(f"warning: no tokens file at {config.tokens_path}; every protected endpoint "
-              "will answer 401 (run `agentdr init node`)", file=sys.stderr)
+              "will answer 401 (run `agentxdr init node`)", file=sys.stderr)
     uvicorn.run(build_app(config), host=host, port=port)
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="agentdr", description="AgentDR control plane")
-    parser.add_argument("--version", action="version", version=f"agentdr {__version__}")
+    parser = argparse.ArgumentParser(prog="agentxdr", description="AgentXDR control plane")
+    parser.add_argument("--version", action="version", version=f"agentxdr {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_init = sub.add_parser("init", help="initialize node state")

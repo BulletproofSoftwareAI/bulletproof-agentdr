@@ -1,7 +1,7 @@
 """Alerting: detections at or above a severity threshold become alerts.
 
 Every alert is a signed ``alert`` record in the ledger (readable at
-``GET /v1/alerts``). When ``AGENTDR_ALERT_WEBHOOK`` is set, each alert is also
+``GET /v1/alerts``). When ``AGENTXDR_ALERT_WEBHOOK`` is set, each alert is also
 POSTed in the suite's event-router wire shape (category ``security``, type
 ``agentdr.alert``) from a bounded background queue: best effort, never blocking
 ingest; a full queue or a failed POST is counted, not retried forever.
@@ -34,7 +34,7 @@ class Alerter:
         self._client = client or httpx.Client(timeout=5.0)
         self._q: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=max_queue)
         if webhook:
-            threading.Thread(target=self._worker, name="agentdr-alerts", daemon=True).start()
+            threading.Thread(target=self._worker, name="agentxdr-alerts", daemon=True).start()
 
     def qualifies(self, detections: list[dict[str, Any]]) -> list[dict[str, Any]]:
         floor = RANK[self.threshold]

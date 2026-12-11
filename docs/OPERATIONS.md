@@ -3,7 +3,7 @@
 ## Install
 
 `sh install.sh` (README) runs the signed image with `compose.yaml`; the node's state is
-the `agentdr-data` volume. Settings are environment variables, set in `.env` beside
+the `agentxdr-data` volume. Settings are environment variables, set in `.env` beside
 `compose.yaml`. Back up the volume; it holds the keys and the ledger.
 
 ## Health
@@ -19,15 +19,15 @@ the `agentdr-data` volume. Settings are environment variables, set in `.env` bes
 | `broker_feed`, `router_feed` | no | `off` if not configured; `degraded` with the error class and cursor after a failed pull |
 | `alert_webhook` | no | `off` if not configured; `degraded` after a failed delivery |
 
-The worst check wins, and `off` never lowers the status: AgentDR alone is `ok`. Details
+The worst check wins, and `off` never lowers the status: AgentXDR alone is `ok`. Details
 carry counts and error class names only, never URLs, tokens or content. `ok` and `mode`
 are kept for older readers.
 
 ## Run
 
 ```bash
-agentdr init node     # node key, privacy key, ledger, and a first collector + operator token
-agentdr serve --host 0.0.0.0 --port 8701
+agentxdr init node     # node key, privacy key, ledger, and a first collector + operator token
+agentxdr serve --host 0.0.0.0 --port 8701
 ```
 
 `init node` writes, under the data dir: `node.key` (Ed25519 ledger signing
@@ -39,26 +39,28 @@ Environment:
 
 | Var | Default | Meaning |
 | --- | --- | --- |
-| `AGENTDR_DATA_DIR` | `.agentdr` | node key, privacy key, tokens + ledger location |
-| `AGENTDR_TOKENS_FILE` | `<data dir>/tokens.yaml` | this node's API tokens: `{tokens: [{name, sha256, roles}]}` |
-| `AGENTDR_MODE` | `shadow` | `shadow` records, `enforce` acts |
-| `AGENTDR_BROKER_URL` | — | broker base URL; when set, its decision feed is pulled (and Respond uses it in Phase 2) |
-| `AGENTDR_BROKER_TOKEN` | — | bearer token for the broker; the feed needs the `auditor` role |
-| `AGENTDR_ROUTER_URL` | — | event-router base URL; when set, its routing log is pulled |
-| `AGENTDR_ROUTER_TOKEN` | — | event-router's token (its `EVENT_ROUTER_TOKEN`) |
-| `AGENTDR_FEED_INTERVAL_S` | `5` | seconds between pulls of each feed |
-| `AGENTDR_JUDGE_URL` | — (judge off) | Ollama base URL for the tier-3 judge, e.g. `http://127.0.0.1:11434` |
-| `AGENTDR_JUDGE_MODEL` | `llama3.2` | model the judge calls |
-| `AGENTDR_JUDGE_TIMEOUT_S` | `20` | seconds per judge call; on timeout the step is not judged (fail-open, counted) |
-| `AGENTDR_MEMGRAPH_URI` | — (in-memory) | Bolt URL of a shared Memgraph; needs `pip install 'bulletproof-agentdr[memgraph]'` |
-| `AGENTDR_MEMGRAPH_USER` / `_PASSWORD` | — | Memgraph auth, if enabled |
-| `AGENTDR_ALERT_THRESHOLD` | `high` | lowest severity that becomes an alert: `low`, `medium`, `high` |
-| `AGENTDR_ALERT_WEBHOOK` | — | POST each alert here in the event-router wire shape |
-| `AGENTDR_ALERT_WEBHOOK_TOKEN` | — | bearer token for that webhook |
+| `AGENTXDR_DATA_DIR` | `.agentxdr` | node key, privacy key, tokens + ledger location |
+| `AGENTXDR_TOKENS_FILE` | `<data dir>/tokens.yaml` | this node's API tokens: `{tokens: [{name, sha256, roles}]}` |
+| `AGENTXDR_MODE` | `shadow` | `shadow` records, `enforce` acts |
+| `AGENTXDR_BROKER_URL` | — | broker base URL; when set, its decision feed is pulled (and Respond uses it in Phase 2) |
+| `AGENTXDR_BROKER_TOKEN` | — | bearer token for the broker; the feed needs the `auditor` role |
+| `AGENTXDR_ROUTER_URL` | — | event-router base URL; when set, its routing log is pulled |
+| `AGENTXDR_ROUTER_TOKEN` | — | event-router's token (its `EVENT_ROUTER_TOKEN`) |
+| `AGENTXDR_FEED_INTERVAL_S` | `5` | seconds between pulls of each feed |
+| `AGENTXDR_JUDGE_URL` | — (judge off) | Ollama base URL for the tier-3 judge, e.g. `http://127.0.0.1:11434` |
+| `AGENTXDR_JUDGE_MODEL` | `llama3.2` | model the judge calls |
+| `AGENTXDR_JUDGE_TIMEOUT_S` | `20` | seconds per judge call; on timeout the step is not judged (fail-open, counted) |
+| `AGENTXDR_MEMGRAPH_URI` | — (in-memory) | Bolt URL of a shared Memgraph; needs `pip install 'bulletproof-agentxdr[memgraph]'` |
+| `AGENTXDR_MEMGRAPH_USER` / `_PASSWORD` | — | Memgraph auth, if enabled |
+| `AGENTXDR_ALERT_THRESHOLD` | `high` | lowest severity that becomes an alert: `low`, `medium`, `high` |
+| `AGENTXDR_ALERT_WEBHOOK` | — | POST each alert here in the event-router wire shape |
+| `AGENTXDR_ALERT_WEBHOOK_TOKEN` | — | bearer token for that webhook |
+
+Until 0.5.0, each `AGENTXDR_*` variable that is unset falls back to its pre-0.4.0 `AGENTDR_*` name, and with `AGENTXDR_DATA_DIR` unset an existing `.agentdr` data dir is used when `.agentxdr` does not exist, so a node from before the rename keeps its keys, tokens and ledger.
 
 ## Detection
 
-The catalog (`src/agentdr/detect/catalog.yaml`) is versioned content: each
+The catalog (`src/agentxdr/detect/catalog.yaml`) is versioned content: each
 entry's severity, framework mapping, response hint and thresholds live there,
 and every detection record carries the catalog version. `GET /v1/catalog`
 shows the loaded catalog; `GET /v1/stats` shows the graph backend, judge model
@@ -72,7 +74,7 @@ tool content off the host.
 
 ## Feeds
 
-With `AGENTDR_BROKER_URL` or `AGENTDR_ROUTER_URL` set, `agentdr serve` pulls
+With `AGENTXDR_BROKER_URL` or `AGENTXDR_ROUTER_URL` set, `agentxdr serve` pulls
 those feeds in the background and runs every step through the same ingest as
 `POST /v1/ingest/*`:
 
@@ -108,11 +110,11 @@ compared in constant time. With no tokens file every protected endpoint answers
 `auditor` and `operator` also read `GET /v1/alerts`, `GET /v1/stats` and `GET /v1/catalog`.
 
 ```bash
-agentdr token create --name orchestrator-hooks --role ingest   # printed once
+agentxdr token create --name orchestrator-hooks --role ingest   # printed once
 ```
 
-Restart `agentdr serve` after adding a token. `/health`,
-`/.well-known/agentdr-node.json` and the `/console` page itself stay public; the
+Restart `agentxdr serve` after adding a token. `/health`,
+`/.well-known/agentxdr-node.json` and the `/console` page itself stay public; the
 console asks for an auditor or operator token and keeps it only in that tab.
 
 ## Console
@@ -142,12 +144,12 @@ signed, every `gen_ai.*` attribute outside a metadata allowlist (operation,
 provider, model, token usage, tool name, ids) is replaced by
 `hmac-sha256:<hex>`, keyed by `privacy.key`. Equal content gives an equal digest
 on one node, so repeats stay detectable; digests do not correlate across nodes.
-Unknown `gen_ai.*` attributes are digested by default. See `agentdr/privacy.py`.
+Unknown `gen_ai.*` attributes are digested by default. See `agentxdr/privacy.py`.
 
 ## Verify the ledger
 
 ```bash
-agentdr verify-ledger   # exits non-zero and names the first broken seq if tampered
+agentxdr verify-ledger   # exits non-zero and names the first broken seq if tampered
 ```
 
 ## Rollout

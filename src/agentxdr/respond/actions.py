@@ -1,7 +1,7 @@
 """Response actions: thin client over the broker's existing control plane.
 
 Contain-by-identity is the broker's `/v1/freeze`; human step-up is its
-`/v1/escalations`. AgentDR does not re-implement enforcement — it decides, and
+`/v1/escalations`. AgentXDR does not re-implement enforcement — it decides, and
 calls these.
 """
 

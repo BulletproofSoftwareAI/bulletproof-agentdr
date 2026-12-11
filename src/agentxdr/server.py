@@ -1,8 +1,9 @@
-"""The AgentDR node: a FastAPI control plane mirroring the broker's shape.
+"""The AgentXDR node: a FastAPI control plane mirroring the broker's shape.
 
-Phase 0 surface (role required; see :mod:`agentdr.auth`):
+Phase 0 surface (role required; see :mod:`agentxdr.auth`):
   GET  /health                         public (health/v1: status ok, degraded or down, per-check detail)
-  GET  /.well-known/agentdr-node.json  public
+  GET  /.well-known/agentxdr-node.json  public
+  GET  /.well-known/agentdr-node.json   public, same document (pre-0.4.0 path, until 0.5.0)
   GET  /console                        public page; it asks for a token
   GET  /console/{app.js,console.css}   public static assets (strict CSP)
   POST /v1/ingest/router   ingest              ingest one bulletproof-event-router event
@@ -14,9 +15,9 @@ Phase 0 surface (role required; see :mod:`agentdr.auth`):
   GET  /v1/stats           auditor | operator  engine, judge and alert counters
   GET  /v1/catalog         auditor | operator  the loaded detection catalog
 
-With AGENTDR_BROKER_URL or AGENTDR_ROUTER_URL set, a background puller also
+With AGENTXDR_BROKER_URL or AGENTXDR_ROUTER_URL set, a background puller also
 ingests the broker's decision feed and event-router's routing log
-(:mod:`agentdr.collector.feeds`).
+(:mod:`agentxdr.collector.feeds`).
 """
 
 from __future__ import annotations
@@ -157,7 +158,7 @@ class Plane:
             checks.append({"name": "alert_webhook", "status": "ok", "detail": "delivering"})
         worst = max((HEALTH_RANK[c["status"]] for c in checks), default=0)
         status = next(s for s, r in HEALTH_RANK.items() if r == worst and s != "off")
-        return {"contract": "health/v1", "name": "agentdr", "version": __version__, "status": status,
+        return {"contract": "health/v1", "name": "agentxdr", "version": __version__, "status": status,
                 "checks": checks, "ok": status != "down", "mode": self.engine.mode()}
 
     def records(self, kind: str, limit: int) -> list[dict[str, Any]]:
@@ -194,7 +195,7 @@ def build_app(config: Config | None = None, tokens: TokenStore | None = None) ->
         finally:
             plane.feeds.stop()
 
-    app = FastAPI(title="AgentDR", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="AgentXDR", version=__version__, lifespan=lifespan)
     app.state.plane = plane
     # Fail-closed: with no tokens file, no token authenticates.
     app.state.tokens = tokens if tokens is not None else TokenStore.load_or_empty(config.tokens_path)
@@ -208,9 +209,10 @@ def build_app(config: Config | None = None, tokens: TokenStore | None = None) ->
         return JSONResponse(doc, status_code=503 if doc["status"] == "down" else 200,
                             headers={"Cache-Control": "no-store"})
 
-    @app.get("/.well-known/agentdr-node.json")
+    @app.get("/.well-known/agentxdr-node.json")
+    @app.get("/.well-known/agentdr-node.json")  # pre-0.4.0 path, kept until 0.5.0
     def node() -> dict[str, Any]:
-        return {"component": "agentdr", "version": __version__, "public_key": plane.key.public_hex()}
+        return {"component": "agentxdr", "version": __version__, "public_key": plane.key.public_hex()}
 
     def normalized(build):
         # A malformed event (bad enum value, missing field) is the caller's

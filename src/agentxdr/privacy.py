@@ -2,7 +2,7 @@
 
 OTel GenAI spans can carry message content (`gen_ai.input.messages`,
 `gen_ai.output.messages`, system instructions, tool-call arguments and
-results). AgentDR keeps the *shape* of an interaction, not its text: every
+results). AgentXDR keeps the *shape* of an interaction, not its text: every
 `gen_ai.*` attribute outside a small metadata allowlist is replaced by a keyed
 HMAC-SHA256 digest before the event is normalized into the ledger.
 

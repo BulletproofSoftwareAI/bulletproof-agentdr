@@ -10,10 +10,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from agentdr import __version__
-from agentdr.config import Config
-from agentdr.detect import Judge
-from agentdr.server import build_app
+from agentxdr import __version__
+from agentxdr.config import Config
+from agentxdr.detect import Judge
+from agentxdr.server import build_app
 
 SECRET_URL = "http://user:hunter2@broker.internal:8440"
 
@@ -30,7 +30,7 @@ def test_alone_is_ok_and_every_optional_dependency_is_off(tmp_path):
     r = TestClient(app_for(tmp_path)).get("/health")
     doc = r.json()
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    assert doc["contract"] == "health/v1" and doc["name"] == "agentdr" and doc["version"] == __version__
+    assert doc["contract"] == "health/v1" and doc["name"] == "agentxdr" and doc["version"] == __version__
     assert doc["status"] == "ok" and doc["ok"] is True and doc["mode"] == "shadow"
     c = checks(doc)
     assert c["ledger"]["status"] == "ok" and c["ledger"]["detail"] == "0 records"
@@ -40,7 +40,7 @@ def test_alone_is_ok_and_every_optional_dependency_is_off(tmp_path):
 
 def test_a_down_feed_degrades_with_its_reason_and_leaks_no_url(tmp_path, monkeypatch):
     down = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
-    monkeypatch.setattr("agentdr.server.httpx.Client", lambda **kw: down)
+    monkeypatch.setattr("agentxdr.server.httpx.Client", lambda **kw: down)
     app = app_for(tmp_path, broker_url=SECRET_URL, broker_token="tok")
     app.state.plane.feeds.run_once()
     r = TestClient(app).get("/health")
@@ -82,7 +82,7 @@ def test_an_unreadable_ledger_is_down_and_503(tmp_path, monkeypatch):
 @pytest.mark.parametrize("statuses,expected", [
     (["ok", "off"], "ok"), (["ok", "degraded", "off"], "degraded"), (["degraded", "down"], "down")])
 def test_worst_status_wins_and_off_never_counts(statuses, expected):
-    from agentdr.server import HEALTH_RANK
+    from agentxdr.server import HEALTH_RANK
 
     worst = max(HEALTH_RANK[s] for s in statuses)
     assert next(s for s, r in HEALTH_RANK.items() if r == worst and s != "off") == expected

@@ -1,8 +1,8 @@
 """``GraphStore`` on a shared Memgraph (Bolt), for cross-node correlation.
 
-Optional: install with ``pip install 'bulletproof-agentdr[memgraph]'`` and set
-``AGENTDR_MEMGRAPH_URI`` (e.g. ``bolt://127.0.0.1:7687``), plus
-``AGENTDR_MEMGRAPH_USER`` / ``AGENTDR_MEMGRAPH_PASSWORD`` if auth is on.
+Optional: install with ``pip install 'bulletproof-agentxdr[memgraph]'`` and set
+``AGENTXDR_MEMGRAPH_URI`` (e.g. ``bolt://127.0.0.1:7687``), plus
+``AGENTXDR_MEMGRAPH_USER`` / ``AGENTXDR_MEMGRAPH_PASSWORD`` if auth is on.
 
 Every node label is prefixed ``AgentDR`` so the plane can share a Memgraph with
 other components without touching their data. Only ids, step keys and content
@@ -22,7 +22,7 @@ class MemgraphGraph:
         try:
             from neo4j import GraphDatabase
         except ImportError as err:  # pragma: no cover - exercised only without the extra
-            raise RuntimeError("Memgraph backend needs: pip install 'bulletproof-agentdr[memgraph]'") from err
+            raise RuntimeError("Memgraph backend needs: pip install 'bulletproof-agentxdr[memgraph]'") from err
         auth = (user, password or "") if user else None
         self._driver = GraphDatabase.driver(uri, auth=auth)
         self._driver.verify_connectivity()

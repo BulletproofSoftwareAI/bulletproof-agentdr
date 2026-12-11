@@ -1,4 +1,4 @@
-# AgentDR detection catalog — versioned content, not code.
+# AgentXDR detection catalog — versioned content, not code.
 #
 # One entry per behavior in the PRD's detection catalog. `maps_to` is copied
 # from the PRD; technique-level ATLAS ids are added only once each mapping has

@@ -12,6 +12,7 @@ build/
 node_root.key
 *.pem
 # Node state: signing key, privacy key, tokens file, ledger
+.agentxdr/
 .agentdr/
 *.key
 tokens.yaml

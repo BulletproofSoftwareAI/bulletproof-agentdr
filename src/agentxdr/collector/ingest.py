@@ -1,7 +1,7 @@
 """The ingest path: normalize an incoming event and append it to the ledger.
 
 Every path into the ledger goes through `ingest_event`, which minimizes
-content first (see `agentdr.privacy`): prompt and completion text is digested
+content first (see `agentxdr.privacy`): prompt and completion text is digested
 before it is signed, so it never lands in the append-only record.
 """
 

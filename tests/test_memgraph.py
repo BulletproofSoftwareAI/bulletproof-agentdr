@@ -1,11 +1,11 @@
 """The Memgraph backend against a real, disposable Memgraph.
 
-Skipped unless AGENTDR_TEST_MEMGRAPH_URI points at a throwaway instance (CI
+Skipped unless AGENTXDR_TEST_MEMGRAPH_URI points at a throwaway instance (CI
 runs with zero siblings). Never point it at a shared Memgraph: the test writes
 AgentDR-labelled nodes.
 
-    docker run --rm -d --name agentdr-mg-test -p 127.0.0.1:17687:7687 memgraph/memgraph
-    AGENTDR_TEST_MEMGRAPH_URI=bolt://127.0.0.1:17687 pytest tests/test_memgraph.py
+    docker run --rm -d --name agentxdr-mg-test -p 127.0.0.1:17687:7687 memgraph/memgraph
+    AGENTXDR_TEST_MEMGRAPH_URI=bolt://127.0.0.1:17687 pytest tests/test_memgraph.py
 """
 
 import os
@@ -13,10 +13,10 @@ import uuid
 
 import pytest
 
-from agentdr.models import AgentEvent, Identity, SpanKind
+from agentxdr.models import AgentEvent, Identity, SpanKind
 
-URI = os.environ.get("AGENTDR_TEST_MEMGRAPH_URI")
-pytestmark = pytest.mark.skipif(not URI, reason="set AGENTDR_TEST_MEMGRAPH_URI to a disposable Memgraph")
+URI = os.environ.get("AGENTXDR_TEST_MEMGRAPH_URI")
+pytestmark = pytest.mark.skipif(not URI, reason="set AGENTXDR_TEST_MEMGRAPH_URI to a disposable Memgraph")
 
 
 def ev(agent, parent=None, trace="t"):
@@ -27,7 +27,7 @@ def ev(agent, parent=None, trace="t"):
 
 @pytest.fixture
 def g():
-    from agentdr.graph.memgraph import MemgraphGraph
+    from agentxdr.graph.memgraph import MemgraphGraph
 
     graph = MemgraphGraph(URI)
     yield graph

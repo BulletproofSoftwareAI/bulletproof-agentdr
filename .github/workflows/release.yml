@@ -1,13 +1,13 @@
 name: release
 # Publishes the signed image when a GitHub release is published (tag vX.Y.Z equal to
-# agentdr.__version__):
+# agentxdr.__version__):
 #   1. build linux/amd64 locally and scan it with trivy (fails on a fixable HIGH or CRITICAL);
-#   2. build and push linux/amd64 + linux/arm64 to ghcr.io/bulletproofsoftwareai/bulletproof-agentdr;
+#   2. build and push linux/amd64 + linux/arm64 to ghcr.io/bulletproofsoftwareai/bulletproof-agentxdr;
 #   3. sign the pushed digest with cosign, keyless (GitHub OIDC; no key to keep), and attest
 #      an SPDX SBOM made by syft;
 #   4. attach the SBOM, install.sh, compose.yaml and SHA256SUMS to the release.
-# Verify:  cosign verify ghcr.io/bulletproofsoftwareai/bulletproof-agentdr:<version> \
-#   --certificate-identity-regexp '^https://github.com/BulletproofSoftwareAI/bulletproof-agentdr/\.github/workflows/release\.yml@refs/tags/v' \
+# Verify:  cosign verify ghcr.io/bulletproofsoftwareai/bulletproof-agentxdr:<version> \
+#   --certificate-identity-regexp '^https://github.com/BulletproofSoftwareAI/bulletproof-agentxdr/\.github/workflows/release\.yml@refs/tags/v' \
 #   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # Every action is pinned by commit to a release at least 14 days old.
 on:
@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/bulletproofsoftwareai/bulletproof-agentdr
+  IMAGE: ghcr.io/bulletproofsoftwareai/bulletproof-agentxdr
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
       - name: Tag matches the package version
         id: v
         run: |
-          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/agentdr/__init__.py)
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/agentxdr/__init__.py)
           test "v$version" = "$TAG" || { echo "tag $TAG is not v$version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -59,12 +59,12 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: agentdr-scan:${{ steps.v.outputs.version }}
+          tags: agentxdr-scan:${{ steps.v.outputs.version }}
 
       - name: Scan (fixable HIGH or CRITICAL fails the release)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: agentdr-scan:${{ steps.v.outputs.version }}
+          image-ref: agentxdr-scan:${{ steps.v.outputs.version }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
@@ -85,7 +85,7 @@ jobs:
           provenance: mode=max
           tags: ${{ env.IMAGE }}:${{ steps.v.outputs.version }}
           labels: |
-            org.opencontainers.image.source=https://github.com/BulletproofSoftwareAI/bulletproof-agentdr
+            org.opencontainers.image.source=https://github.com/BulletproofSoftwareAI/bulletproof-agentxdr
             org.opencontainers.image.version=${{ steps.v.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=Apache-2.0
@@ -99,25 +99,25 @@ jobs:
         with:
           image: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
           format: spdx-json
-          output-file: agentdr-${{ steps.v.outputs.version }}.spdx.json
+          output-file: agentxdr-${{ steps.v.outputs.version }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
 
       - name: Sign the digest and attest the SBOM (keyless)
         env:
           REF: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
-          SBOM: agentdr-${{ steps.v.outputs.version }}.spdx.json
+          SBOM: agentxdr-${{ steps.v.outputs.version }}.spdx.json
         run: |
           cosign sign --yes "$REF"
           cosign attest --yes --type spdxjson --predicate "$SBOM" "$REF"
           cosign verify "$REF" \
-            --certificate-identity-regexp '^https://github.com/BulletproofSoftwareAI/bulletproof-agentdr/\.github/workflows/release\.yml@refs/tags/v' \
+            --certificate-identity-regexp '^https://github.com/BulletproofSoftwareAI/bulletproof-agentxdr/\.github/workflows/release\.yml@refs/tags/v' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
 
       - name: Attach install files, SBOM and checksums to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SBOM: agentdr-${{ steps.v.outputs.version }}.spdx.json
+          SBOM: agentxdr-${{ steps.v.outputs.version }}.spdx.json
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           printf '%s@%s\n' "$IMAGE" "$DIGEST" > image-digest.txt

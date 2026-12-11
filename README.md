@@ -1,4 +1,6 @@
-# bulletproof-agentdr
+# bulletproof-agentxdr
+
+Formerly AgentDR (renamed 2026-12-11: AgentXDR = agent extended detection and response).
 
 The agent detection-and-response control plane (AIEM + ADR) for the Bulletproof
 suite — it records every agent interaction as structured, identity-bound,
@@ -6,7 +8,7 @@ signed telemetry, detects dangerous behavior across a session, and contains it
 by revoking the agent's authority at the broker, not by killing a process.
 
 Sibling to `bulletproof-authz-broker`: the broker is the *hand* (it enforces),
-AgentDR is the *brain* (it observes and decides). Containment in AgentDR is a
+AgentXDR is the *brain* (it observes and decides). Containment in AgentXDR is a
 call to the broker's existing `/v1/freeze`.
 
 ## Shape
@@ -19,7 +21,7 @@ One repo, five components, each a standalone package over a shared core:
 - **detect** — tiered engine: deterministic policy → session/behavioral → local LLM judge, over a versioned catalog. *(Phase 1)*
 - **respond** — graduated, identity-bound response via the broker. *(Phase 2)*
 
-`src/agentdr/_core/` is the proto-`bulletproof-core`: `canonical`, `ids`,
+`src/agentxdr/_core/` is the proto-`bulletproof-core`: `canonical`, `ids`,
 `crypto`, `ledger`, `wire` — vendored from the broker, destined for a shared
 package both components depend on.
 
@@ -34,30 +36,30 @@ package both components depend on.
 
 ## Install (one command)
 
-AgentDR installs and runs on its own; it needs only Docker with the compose plugin.
+AgentXDR installs and runs on its own; it needs only Docker with the compose plugin.
 
 ```bash
-curl -fsSLO https://github.com/BulletproofSoftwareAI/bulletproof-agentdr/releases/download/v0.3.0/install.sh
+curl -fsSLO https://github.com/BulletproofSoftwareAI/bulletproof-agentxdr/releases/download/v0.4.0/install.sh
 sh install.sh
 ```
 
-The script puts `compose.yaml` in `~/agentdr` (`AGENTDR_HOME` to change it), checks the
+The script puts `compose.yaml` in `~/agentxdr` (`AGENTXDR_HOME` to change it), checks the
 image's cosign signature when cosign is installed, initializes the node and prints the
 first `collector` and `operator` tokens **once**, starts it on `127.0.0.1:8701`, and waits
 for `/health`. Re-running it upgrades in place and keeps the data. Each release also
 carries `SHA256SUMS` for `install.sh`, `compose.yaml`, the SBOM and the image digest.
 
-The image is `ghcr.io/bulletproofsoftwareai/bulletproof-agentdr:<version>` (amd64 and
+The image is `ghcr.io/bulletproofsoftwareai/bulletproof-agentxdr:<version>` (amd64 and
 arm64, non-root, read-only), signed keyless by this repo's release workflow:
 
 ```bash
-cosign verify ghcr.io/bulletproofsoftwareai/bulletproof-agentdr:0.3.0 \
-  --certificate-identity-regexp '^https://github.com/BulletproofSoftwareAI/bulletproof-agentdr/\.github/workflows/release\.yml@refs/tags/v' \
+cosign verify ghcr.io/bulletproofsoftwareai/bulletproof-agentxdr:0.4.0 \
+  --certificate-identity-regexp '^https://github.com/BulletproofSoftwareAI/bulletproof-agentxdr/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Alone, AgentDR ingests over its own API. Point it at a broker, event-router, an Ollama
-judge or an alert webhook in `~/agentdr/.env` (see [docs/OPERATIONS.md](docs/OPERATIONS.md));
+Alone, AgentXDR ingests over its own API. Point it at a broker, event-router, an Ollama
+judge or an alert webhook in `~/agentxdr/.env` (see [docs/OPERATIONS.md](docs/OPERATIONS.md));
 each is optional, and `/health` reports it as `off`, `ok` or `degraded`.
 
 ## Quick start (from source)
@@ -65,8 +67,8 @@ each is optional, and `/health` reports it as `off`, `ok` or `degraded`.
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
-.venv/bin/agentdr init node       # prints a `collector` and an `operator` token, once
-.venv/bin/agentdr serve           # analyst console: http://127.0.0.1:8701/console (paste the operator token)
+.venv/bin/agentxdr init node       # prints a `collector` and an `operator` token, once
+.venv/bin/agentxdr serve           # analyst console: http://127.0.0.1:8701/console (paste the operator token)
 ```
 
 Every `/v1/*` endpoint needs a bearer token; with no tokens file the node
@@ -88,14 +90,14 @@ curl -s localhost:8701/v1/ledger/verify -H "Authorization: Bearer $READ_TOKEN"
 
 | Phase | What | Where |
 | --- | --- | --- |
-| 0 | Collector, canonical schema, signed ledger, read-only console, token auth, content minimization — **shipped** | `src/agentdr/` |
+| 0 | Collector, canonical schema, signed ledger, read-only console, token auth, content minimization — **shipped** | `src/agentxdr/` |
 | 1 | Correlation graph, tiered detection (3 tiers), 9-behavior catalog, alerting, analyst console — **shipped, shadow-only** | `graph/`, `detect/`, `alerts.py`, `console/` |
 | 2 | Response via broker freeze/escalations | `respond/` |
 | 3 | A2A/delegation detections, SIEM federation, multi-tenant | — |
 
 Released: **0.3.0** (phases 0 and 1, feed pullers, standalone install, signed image, health/v1) — see [CHANGELOG.md](CHANGELOG.md).
 
-Design rationale and the full PRD: the AgentDR PRD doc (see `docs/PRD.md`).
+Design rationale and the full PRD: the AgentXDR PRD doc (see `docs/PRD.md`).
 
 ## Tests
 

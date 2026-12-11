@@ -1,4 +1,4 @@
-"""The canonical agent-event: AgentDR's normalized telemetry record.
+"""The canonical agent-event: AgentXDR's normalized telemetry record.
 
 Distributed-tracing shaped (a task is a trace, a step is a span), anchored on
 the OpenTelemetry GenAI conventions, and extended with the four fields

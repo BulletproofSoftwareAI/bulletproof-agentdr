@@ -1,8 +1,8 @@
-# AgentDR — Product Requirements Document
+# AgentXDR — Product Requirements Document
 
-*Public edition of the AgentDR (agent AIEM + ADR) PRD. Status of each phase: see the README.*
+*Public edition of the AgentXDR (agent AIEM + ADR) PRD. Status of each phase: see the README.*
 
-A control plane that records every agent interaction as structured, identity-bound telemetry, detects dangerous or policy-violating behavior across a whole session, and stops it — by revoking the agent's authority at the broker, not by killing a process. It unifies two markets that stay separate today: observability that watches but cannot enforce, and inline guardrails that filter a single call but cannot correlate a session or contain by identity. Working label: **AgentDR** (a descriptive placeholder, not a final brand), the detection-and-response sibling to the Agent Authorization Broker.
+A control plane that records every agent interaction as structured, identity-bound telemetry, detects dangerous or policy-violating behavior across a whole session, and stops it — by revoking the agent's authority at the broker, not by killing a process. It unifies two markets that stay separate today: observability that watches but cannot enforce, and inline guardrails that filter a single call but cannot correlate a session or contain by identity. Working label: **AgentXDR** (a descriptive placeholder, not a final brand), the detection-and-response sibling to the Agent Authorization Broker.
 
 ## Problem and opportunity
 
@@ -31,7 +31,7 @@ Two structural facts to exploit: the observability camp has already standardized
 
 The two camps do not talk to each other, and that seam is the product. Observability watches and never acts; guardrails act on one call and never correlate. Neither binds behavior to the agent's identity and delegated authority, and neither hands a human analyst a case to work.
 
-AgentDR is the missing middle — a security operations and response layer for agents. It takes the observability camp's trace/span telemetry as its event feed, folds the guardrails camp's semantic detection in as one tier of its engine, and adds the two things nobody ships: session-level correlation bound to identity, and graduated response.
+AgentXDR is the missing middle — a security operations and response layer for agents. It takes the observability camp's trace/span telemetry as its event feed, folds the guardrails camp's semantic detection in as one tier of its engine, and adds the two things nobody ships: session-level correlation bound to identity, and graduated response.
 
 The idea that ties it together: **containment acts on identity, not on a process.** Agents are ephemeral and distributed; you cannot reliably kill one. But if every consequential action requires a short-lived capability from the Agent Authorization Broker, then revoking that capability is an instant, A2A-wide kill switch. The AIEM is the brain that decides; the broker is the hand that enforces. They are co-designed — which is what makes this defensible rather than a reskinned trace viewer.
 
@@ -108,7 +108,7 @@ Response is graduated, and the choice of inline versus out-of-band is made per c
 
 Roughly 70% of the primitives already exist. The work is unification into one named control plane, not a greenfield build.
 
-| Existing asset | Becomes in AgentDR |
+| Existing asset | Becomes in AgentXDR |
 | --- | --- |
 | Agent Authorization Broker (AAB) | The policy enforcement point and identity-bound kill switch — already a control-plane PDP with A2A/web/email adapters |
 | Conductor lifecycle hooks, completion gate, judge verdicts, alerting | The working single-host prototype of inline detect-and-respond — generalized into the centralized detection engine |
@@ -118,7 +118,7 @@ Roughly 70% of the primitives already exist. The work is unification into one na
 | Conductor realtime dashboard | The analyst console and case view |
 | Published AI control frameworks (ISO/IEC 42001, NIST AI RMF, OWASP) | The control intent this implements and reports against |
 | LangGraph substrate | Instrumentation target for execution-layer spans |
-| Enterprise SIEM | Federation target — AgentDR forwards normalized agent events and verdicts upward |
+| Enterprise SIEM | Federation target — AgentXDR forwards normalized agent events and verdicts upward |
 | Codehardener scanner-config pattern | The model for per-detection, per-tenant configurability |
 
 ## Phased roadmap
@@ -164,7 +164,7 @@ Each phase is independently useful and shippable. A2A-first matches the broker's
 
 ## Packaging and Bulletproof integration
 
-AgentDR ships as one product in the Bulletproof suite — a sibling to Codehardener and the Agent Authorization Broker — and follows the broker's own rule: its own repo under the BulletproofSoftwareAI org, unified under the control plane, never merged into a monorepo. The principle is one line: **integrate by contract, not by code-merge.** A component depends only on a thin shared core — a shared library, not a shared service — and never on its siblings. The library is a build-time dependency that each tool pins to its own version; at runtime the tools are fully independent and never call into one another.
+AgentXDR ships as one product in the Bulletproof suite — a sibling to Codehardener and the Agent Authorization Broker — and follows the broker's own rule: its own repo under the BulletproofSoftwareAI org, unified under the control plane, never merged into a monorepo. The principle is one line: **integrate by contract, not by code-merge.** A component depends only on a thin shared core — a shared library, not a shared service — and never on its siblings. The library is a build-time dependency that each tool pins to its own version; at runtime the tools are fully independent and never call into one another.
 
 ### The shared core
 
@@ -182,13 +182,13 @@ AgentDR ships as one product in the Bulletproof suite — a sibling to Codeharde
 
 | Component | Standalone | Integrated |
 | --- | --- | --- |
-| agentdr-collector | Signs traces to a local store | Publishes to the event fabric |
-| agentdr-normalizer | Maps raw spans to the canonical schema (library or service) | Shared schema registry |
-| agentdr-graph | Embedded correlation graph | Shared Memgraph; cross-component provenance |
-| agentdr-detect | Local rules (the 5-signal kernel + Conductor hooks) | Baselines from Qdrant; judging via the shared model router |
-| agentdr-respond (ADR) | Alert-only playbooks | Calls AAB to contain by identity |
+| agentxdr-collector | Signs traces to a local store | Publishes to the event fabric |
+| agentxdr-normalizer | Maps raw spans to the canonical schema (library or service) | Shared schema registry |
+| agentxdr-graph | Embedded correlation graph | Shared Memgraph; cross-component provenance |
+| agentxdr-detect | Local rules (the 5-signal kernel + Conductor hooks) | Baselines from Qdrant; judging via the shared model router |
+| agentxdr-respond (ADR) | Alert-only playbooks | Calls AAB to contain by identity |
 
-AgentDR and the broker are not two products that cooperate — they are members of one federation where Respond's containment *is* an AAB call. That is the deepest form of integration while each still stands alone. The same fractal holds above: AgentDR, the broker, and Codehardener are all standalone-but-integrated members of the Bulletproof suite, exactly as the five components are within AgentDR.
+AgentXDR and the broker are not two products that cooperate — they are members of one federation where Respond's containment *is* an AAB call. That is the deepest form of integration while each still stands alone. The same fractal holds above: AgentXDR, the broker, and Codehardener are all standalone-but-integrated members of the Bulletproof suite, exactly as the five components are within AgentXDR.
 
 ### Primary risk
 
@@ -196,18 +196,18 @@ Contract drift. Because each tool pins its own version of the library, different
 
 ## Build approach (grounded in the existing repos)
 
-The existing code makes this extraction-and-hardening, not greenfield — the same play the broker's own PRD describes. The broker already built the hand (freeze, escalations, signed ledger, event feed) and a shared event wire shape, so AgentDR is mostly the Collect→Detect brain plus thin wiring to the broker.
+The existing code makes this extraction-and-hardening, not greenfield — the same play the broker's own PRD describes. The broker already built the hand (freeze, escalations, signed ledger, event feed) and a shared event wire shape, so AgentXDR is mostly the Collect→Detect brain plus thin wiring to the broker.
 
-### What already exists, and what AgentDR reuses
+### What already exists, and what AgentXDR reuses
 
-| AgentDR need | Already in the codebase | How AgentDR uses it |
+| AgentXDR need | Already in the codebase | How AgentXDR uses it |
 | --- | --- | --- |
 | Identity-bound kill switch | Broker `POST /v1/freeze` + `/unfreeze` (one-button kill switch) | Respond calls it to contain |
 | Human step-up | Broker `/v1/escalations` + approve/reject | Respond's approval gate |
 | Signed, append-only audit | Broker `ledger.py` — Ed25519, hash-chained, tamper-evident, with a language-agnostic verifier | The trace ledger; lift into `bulletproof-core` |
 | Canonical event bytes | Broker `canonical.py` (language-agnostic JSON) | Core signing / hashing primitive |
 | Event feed to consume | Broker `/v1/feed`, `/v1/feed/stream`, `/v1/replay` | A telemetry source and replay, out of the box |
-| Cross-component wire shape | `bulletproof-event-router` shape (category / type / source / timestamp / correlation\_id / payload); the a2a-gateway already POSTs to it | The event fabric — AgentDR conforms and maps to/from OTel GenAI |
+| Cross-component wire shape | `bulletproof-event-router` shape (category / type / source / timestamp / correlation\_id / payload); the a2a-gateway already POSTs to it | The event fabric — AgentXDR conforms and maps to/from OTel GenAI |
 | Telemetry source + signal seed | Orchestrator hooks (prompt-shape classifier, shadow-by-default, fail-open, injection-aware) | Phase-0 emitter and the first detection signals |
 | Infra | The suite's service stack: Postgres, Memgraph, Qdrant, Ollama, n8n | Trace store, correlation graph, baselines, local judge, playbooks |
 
@@ -218,7 +218,7 @@ The existing code makes this extraction-and-hardening, not greenfield — the sa
 - `requirements.in` (ranges) compiled to a hash-pinned `requirements.txt` via `uv pip compile --generate-hashes`; install `--require-hashes`.
 - Apache-2.0, its own repo under BulletproofSoftwareAI.
 - Per-component docs set: PRD, ARCHITECTURE, OPERATIONS, SECURITY-ACCEPTED-RISK.
-- Shadow-by-default rollout and fail-open hooks — generate measurements before verdicts; adopt this for AgentDR's own detections.
+- Shadow-by-default rollout and fail-open hooks — generate measurements before verdicts; adopt this for AgentXDR's own detections.
 
 ### bulletproof-core is an extraction, not an invention
 
@@ -229,7 +229,7 @@ The contract primitives already live inside the broker, written to be reusable a
 
 ### Revised Phase 0
 
-`agentdr-collector` (ingests the event-router feed and the orchestrator hooks, normalizes to the canonical agent-event / OTel GenAI) + the trace ledger (reuse the broker's signed-ledger pattern — SQLite per node to start, Postgres when volume demands) + a read-only `/console` view. It dogfoods on the broker's own `/v1/feed/stream` and the orchestrator hooks, and builds no new enforcement; Respond wiring (Phase 2) is thin because `/v1/freeze` and `/v1/escalations` already exist.
+`agentxdr-collector` (ingests the event-router feed and the orchestrator hooks, normalizes to the canonical agent-event / OTel GenAI) + the trace ledger (reuse the broker's signed-ledger pattern — SQLite per node to start, Postgres when volume demands) + a read-only `/console` view. It dogfoods on the broker's own `/v1/feed/stream` and the orchestrator hooks, and builds no new enforcement; Respond wiring (Phase 2) is thin because `/v1/freeze` and `/v1/escalations` already exist.
 
 ### What the code resolves
 
@@ -242,7 +242,7 @@ The contract primitives already live inside the broker, written to be reusable a
 
 ## Appendix: standards and framework mapping
 
-| Framework | Role in AgentDR |
+| Framework | Role in AgentXDR |
 | --- | --- |
 | OpenTelemetry GenAI conventions | Event schema and trace/span model |
 | OpenInference (Arize) | Interop with existing observability backends |
@@ -253,6 +253,6 @@ The contract primitives already live inside the broker, written to be reusable a
 | CSA AICM / MAESTRO | Agentic control domains and architecture layers |
 | ISO/IEC 42001 | Management-system alignment |
 
-Note the known coverage gap: ATLAS deliberately excludes lateral movement and command-and-control as tactics, which is exactly how a compromised agent pivots across an orchestration layer. AgentDR's multi-agent cascade detection fills that gap and should be documented as an ATLAS-complementary technique set.
+Note the known coverage gap: ATLAS deliberately excludes lateral movement and command-and-control as tactics, which is exactly how a compromised agent pivots across an orchestration layer. AgentXDR's multi-agent cascade detection fills that gap and should be documented as an ATLAS-complementary technique set.
 
 **Primary sources:** [OpenTelemetry GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/) · [MITRE ATLAS](https://atlas.mitre.org/) · [OWASP GenAI Security Project](https://genai.owasp.org/)

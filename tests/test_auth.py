@@ -3,9 +3,9 @@ import hashlib
 import pytest
 from fastapi.testclient import TestClient
 
-from agentdr.auth import AuthConfigError, TokenStore, add_token
-from agentdr.config import Config
-from agentdr.server import build_app
+from agentxdr.auth import AuthConfigError, TokenStore, add_token
+from agentxdr.config import Config
+from agentxdr.server import build_app
 
 EVENT = {
     "category": "agent", "type": "tool_call", "source": "orchestrator",
@@ -36,7 +36,7 @@ def _h(token):
 def test_public_endpoints_need_no_token(node):
     client, _ = node
     assert client.get("/health").status_code == 200
-    assert client.get("/.well-known/agentdr-node.json").status_code == 200
+    assert client.get("/.well-known/agentxdr-node.json").status_code == 200
     assert client.get("/console").status_code == 200
 
 

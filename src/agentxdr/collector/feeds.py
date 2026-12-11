@@ -24,7 +24,7 @@ from ..models import AgentEvent
 from ..normalizer import from_broker_record, from_routing_row
 from .sources import fetch_broker_feed, fetch_router_log
 
-log = logging.getLogger("agentdr.feeds")
+log = logging.getLogger("agentxdr.feeds")
 
 MAX_PAGES_PER_TICK = 50
 MAX_KNOWN_DECISIONS = 50_000
@@ -147,7 +147,7 @@ class FeedPuller:
 
     def start(self) -> None:
         if self._feeds and self._thread is None:
-            self._thread = threading.Thread(target=self._loop, name="agentdr-feeds", daemon=True)
+            self._thread = threading.Thread(target=self._loop, name="agentxdr-feeds", daemon=True)
             self._thread.start()
 
     def stop(self, timeout: float = 10.0) -> None:

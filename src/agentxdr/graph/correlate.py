@@ -3,7 +3,7 @@
 ``GraphStore`` is the interface Detect queries; it only ever sees minimized
 events and content *digests*, never plaintext. ``InMemoryGraph`` is the
 standalone default (bounded, per node). ``MemgraphGraph`` (``graph.memgraph``)
-backs the same interface with a shared Memgraph when ``AGENTDR_MEMGRAPH_URI``
+backs the same interface with a shared Memgraph when ``AGENTXDR_MEMGRAPH_URI``
 is set, so cascades can be traced across nodes.
 """
 

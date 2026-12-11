@@ -1,28 +1,28 @@
-# AgentDR, standalone. `sh install.sh` writes this file and runs it; or by hand:
-#   docker compose run --rm agentdr init node   # once: keys, ledger, first tokens (printed once)
+# AgentXDR, standalone. `sh install.sh` writes this file and runs it; or by hand:
+#   docker compose run --rm agentxdr init node   # once: keys, ledger, first tokens (printed once)
 #   docker compose up -d                        # console: http://127.0.0.1:8701/console
 # Optional settings go in a .env file beside this one (see docs/OPERATIONS.md):
-#   AGENTDR_JUDGE_URL, AGENTDR_BROKER_URL / _TOKEN, AGENTDR_ROUTER_URL / _TOKEN, ...
-# AgentDR runs alone: with none of them set it ingests over its own API only.
-name: agentdr
+#   AGENTXDR_JUDGE_URL, AGENTXDR_BROKER_URL / _TOKEN, AGENTXDR_ROUTER_URL / _TOKEN, ...
+# AgentXDR runs alone: with none of them set it ingests over its own API only.
+name: agentxdr
 services:
-  agentdr:
-    image: ghcr.io/bulletproofsoftwareai/bulletproof-agentdr:${AGENTDR_VERSION:-0.3.0}
+  agentxdr:
+    image: ghcr.io/bulletproofsoftwareai/bulletproof-agentxdr:${AGENTXDR_VERSION:-0.4.0}
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${AGENTDR_PORT:-8701}:8701"
+      - "127.0.0.1:${AGENTXDR_PORT:-8701}:8701"
     volumes:
-      - agentdr-data:/data
+      - agentxdr-data:/data
     environment:
-      AGENTDR_JUDGE_URL: ${AGENTDR_JUDGE_URL:-}
-      AGENTDR_JUDGE_MODEL: ${AGENTDR_JUDGE_MODEL:-llama3.2}
-      AGENTDR_BROKER_URL: ${AGENTDR_BROKER_URL:-}
-      AGENTDR_BROKER_TOKEN: ${AGENTDR_BROKER_TOKEN:-}
-      AGENTDR_ROUTER_URL: ${AGENTDR_ROUTER_URL:-}
-      AGENTDR_ROUTER_TOKEN: ${AGENTDR_ROUTER_TOKEN:-}
-      AGENTDR_ALERT_THRESHOLD: ${AGENTDR_ALERT_THRESHOLD:-high}
-      AGENTDR_ALERT_WEBHOOK: ${AGENTDR_ALERT_WEBHOOK:-}
-      AGENTDR_ALERT_WEBHOOK_TOKEN: ${AGENTDR_ALERT_WEBHOOK_TOKEN:-}
+      AGENTXDR_JUDGE_URL: ${AGENTXDR_JUDGE_URL:-}
+      AGENTXDR_JUDGE_MODEL: ${AGENTXDR_JUDGE_MODEL:-llama3.2}
+      AGENTXDR_BROKER_URL: ${AGENTXDR_BROKER_URL:-}
+      AGENTXDR_BROKER_TOKEN: ${AGENTXDR_BROKER_TOKEN:-}
+      AGENTXDR_ROUTER_URL: ${AGENTXDR_ROUTER_URL:-}
+      AGENTXDR_ROUTER_TOKEN: ${AGENTXDR_ROUTER_TOKEN:-}
+      AGENTXDR_ALERT_THRESHOLD: ${AGENTXDR_ALERT_THRESHOLD:-high}
+      AGENTXDR_ALERT_WEBHOOK: ${AGENTXDR_ALERT_WEBHOOK:-}
+      AGENTXDR_ALERT_WEBHOOK_TOKEN: ${AGENTXDR_ALERT_WEBHOOK_TOKEN:-}
     read_only: true
     tmpfs:
       - /tmp
@@ -30,4 +30,4 @@ services:
     security_opt:
       - no-new-privileges:true
 volumes:
-  agentdr-data:
+  agentxdr-data:

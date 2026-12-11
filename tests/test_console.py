@@ -3,10 +3,10 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from agentdr.config import Config
-from agentdr.server import build_app
+from agentxdr.config import Config
+from agentxdr.server import build_app
 
-CONSOLE = Path(__file__).resolve().parents[1] / "src" / "agentdr" / "console"
+CONSOLE = Path(__file__).resolve().parents[1] / "src" / "agentxdr" / "console"
 
 
 def _client(tmp_path):

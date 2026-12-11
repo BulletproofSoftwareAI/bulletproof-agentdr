@@ -5,10 +5,10 @@ import json
 import httpx
 import pytest
 
-from agentdr.detect import Catalog, CatalogError, Engine, Judge
-from agentdr.graph import InMemoryGraph
-from agentdr.models import AgentEvent, Identity, SpanKind
-from agentdr.privacy import ContentHasher
+from agentxdr.detect import Catalog, CatalogError, Engine, Judge
+from agentxdr.graph import InMemoryGraph
+from agentxdr.models import AgentEvent, Identity, SpanKind
+from agentxdr.privacy import ContentHasher
 
 HASHER = ContentHasher(b"k" * 32)
 FAKE_AWS = "AKIA" + "Z" * 16  # assembled so scanners do not flag the test file
@@ -209,7 +209,7 @@ def test_judge_verdicts_kept_when_origin_not_user(origin):
 
 
 def test_origin_less_otel_span_still_flags():
-    from agentdr.normalizer import from_otel_span
+    from agentxdr.normalizer import from_otel_span
     raw = from_otel_span({"context": {"trace_id": "t", "span_id": "s"},
                           "attributes": {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "wire",
                                          "bulletproof.consequence": "financial", "bulletproof.token_id": "tok",
@@ -234,7 +234,7 @@ def test_same_signal_from_two_tiers_is_merged():
 
 
 def test_merge_keeps_highest_severity_in_either_order():
-    from agentdr.detect.engine import Detection, merge_detections
+    from agentxdr.detect.engine import Detection, merge_detections
     lo = Detection("exfiltration", "medium", "m", "a", tier=3, confidence=60)
     hi = Detection("exfiltration", "high", "m", "b", tier=1)
     for pair in ([lo, hi], [hi, lo]):

@@ -19,7 +19,6 @@ notes, enum reasons, ids and digests only.
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 from collections import defaultdict, deque
@@ -27,6 +26,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Optional
 
+from ..config import _env
 from ..graph import GraphStore, InMemoryGraph
 from ..models import AgentEvent, Consequence, Origin, Sensitivity, SinkTrust, SpanKind
 from ..privacy import DIGEST_PREFIX, METADATA_ALLOWLIST
@@ -73,7 +73,7 @@ class Evaluation:
 
 
 def _shadow() -> bool:
-    return os.environ.get("AGENTDR_MODE", "shadow").lower() != "enforce"
+    return _env("MODE", "shadow").lower() != "enforce"
 
 
 def content_text(event: AgentEvent) -> str:

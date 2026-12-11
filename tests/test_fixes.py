@@ -2,9 +2,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from agentdr.auth import add_token
-from agentdr.config import Config
-from agentdr.server import build_app
+from agentxdr.auth import add_token
+from agentxdr.config import Config
+from agentxdr.server import build_app
 
 
 @pytest.fixture

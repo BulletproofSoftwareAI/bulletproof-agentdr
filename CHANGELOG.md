@@ -1,8 +1,38 @@
 # Changelog
 
-All notable changes to `bulletproof-agentdr` are recorded here. The project follows
+All notable changes to `bulletproof-agentxdr` are recorded here. The project follows
 [Semantic Versioning](https://semver.org/). The version has one source,
-`src/agentdr/__init__.py` (`__version__`); `pyproject.toml` reads it.
+`src/agentxdr/__init__.py` (`__version__`); `pyproject.toml` reads it.
+
+## 0.4.0 — 2026-12-11 — renamed to AgentXDR
+
+AgentDR is now AgentXDR (agent extended detection and response): "AgentDR" read as
+disaster recovery. Behavior is unchanged.
+
+### Changed
+
+- Package `agentdr` → `agentxdr` (`src/agentxdr/`); distribution `bulletproof-agentdr` →
+  `bulletproof-agentxdr`.
+- CLI `agentdr` → `agentxdr`.
+- Environment prefix `AGENTDR_*` → `AGENTXDR_*`; default data dir `.agentdr` → `.agentxdr`.
+- Image `ghcr.io/bulletproofsoftwareai/bulletproof-agentdr` →
+  `ghcr.io/bulletproofsoftwareai/bulletproof-agentxdr`, signed by the
+  `BulletproofSoftwareAI/bulletproof-agentxdr` release workflow.
+- Repository `BulletproofSoftwareAI/bulletproof-agentdr` → `BulletproofSoftwareAI/bulletproof-agentxdr`.
+- Node document `/.well-known/agentdr-node.json` → `/.well-known/agentxdr-node.json`
+  (`"component": "agentxdr"`); `health/v1` `"name": "agentxdr"`.
+
+### Kept until 0.5.0
+
+- The `agentdr` import package (a deprecated alias of `agentxdr`; importing it warns) and
+  the `agentdr` command.
+- `AGENTDR_*` variables, read when the matching `AGENTXDR_*` one is unset.
+- An existing `.agentdr` data dir, used when `.agentxdr` does not exist.
+- `/.well-known/agentdr-node.json`, serving the same document as the new path.
+
+Images v0.1.0–v0.3.0 stay at `ghcr.io/bulletproofsoftwareai/bulletproof-agentdr`, signed
+under the old repository identity
+(`^https://github.com/BulletproofSoftwareAI/bulletproof-agentdr/\.github/workflows/release\.yml@refs/tags/v`).
 
 ## 0.3.0 — 2026-12-11 — standalone install, signed image, health/v1
 

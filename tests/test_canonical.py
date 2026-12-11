@@ -1,4 +1,4 @@
-from agentdr._core.canonical import CanonicalError, canonical_bytes, digest
+from agentxdr._core.canonical import CanonicalError, canonical_bytes, digest
 import pytest
 
 

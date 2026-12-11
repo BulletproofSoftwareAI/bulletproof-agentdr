@@ -3,10 +3,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from agentdr.auth import add_token
-from agentdr.config import Config
-from agentdr.privacy import DIGEST_PREFIX, ContentHasher
-from agentdr.server import build_app
+from agentxdr.auth import add_token
+from agentxdr.config import Config
+from agentxdr.privacy import DIGEST_PREFIX, ContentHasher
+from agentxdr.server import build_app
 
 SECRET_PROMPT = "patient Jane Roe, DOB 1970-01-01, asks about her biopsy"
 SECRET_RESULT = "wire 40000 to account 12345678"

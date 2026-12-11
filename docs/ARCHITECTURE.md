@@ -23,7 +23,7 @@ agents/frameworks ──signed telemetry──▶ collector ─▶ normalizer �
 - **ledger** — signed, hash-chained, append-only (`_core/ledger.py`).
 - **graph** — session, provenance and delegation correlation behind one
   `GraphStore` interface: in-memory by default, shared Memgraph when
-  `AGENTDR_MEMGRAPH_URI` is set. Holds ids, step keys and digests only.
+  `AGENTXDR_MEMGRAPH_URI` is set. Holds ids, step keys and digests only.
 - **detect** — the tiered engine, driven by the versioned `detect/catalog.yaml`
   (the PRD's nine behaviors). Shadow by default.
 - **alerts** — detections at or above a threshold become signed `alert`
@@ -60,5 +60,5 @@ an enum-only JSON verdict; anything else is "no verdict", never a finding.
 
 `_core/` is the proto-`bulletproof-core`. Contract layer (strict semver when
 extracted): `canonical`, `wire`, the ledger record format. SDK layer (looser):
-`crypto`, `ledger`, `ids`. The broker and AgentDR both depend on it; neither
+`crypto`, `ledger`, `ids`. The broker and AgentXDR both depend on it; neither
 depends on the other's internals.

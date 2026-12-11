@@ -1,11 +1,11 @@
-// AgentDR analyst console: read-only, token-gated, built only on the node's
+// AgentXDR analyst console: read-only, token-gated, built only on the node's
 // public read APIs (/health, /v1/stats, /v1/alerts, /v1/feed, /v1/catalog,
 // /v1/ledger/verify). Every value shown is caller- or ledger-supplied, so the
 // DOM is built with textContent only, never an HTML-parsing sink (the tests
 // enforce this).
 'use strict';
 
-const KEY = 'agentdr-token';
+const KEY = 'agentxdr-token';
 const FEED_LIMIT = 500;
 const ALERT_LIMIT = 200;
 const REFRESH_MS = 15000;
@@ -122,7 +122,7 @@ function renderTiles(d) {
     tile('Judge', judge.enabled ? 'on' : 'off',
          judge.enabled ? [pill(`${c.judged || 0} judged`), pill(`${c.judge_unavailable || 0} unavailable`, c.judge_unavailable ? 'sev-medium' : ''),
                           pill(`${c.judge_unparseable || 0} unparseable`, c.judge_unparseable ? 'sev-medium' : '')] : [],
-         judge.enabled ? `model: ${judge.model}` : 'tier 3 disabled (no AGENTDR_JUDGE_URL)'),
+         judge.enabled ? `model: ${judge.model}` : 'tier 3 disabled (no AGENTXDR_JUDGE_URL)'),
     tile('Alert delivery', c.alerts_delivered || 0,
          [pill(`${c.alerts_failed || 0} failed`, c.alerts_failed ? 'bad' : ''), pill(`${c.alerts_dropped || 0} dropped`, c.alerts_dropped ? 'bad' : '')],
          'webhook deliveries (0 when no webhook is set)'),

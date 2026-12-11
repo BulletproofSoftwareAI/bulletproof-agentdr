@@ -1,7 +1,7 @@
-"""Caller authentication for the AgentDR node's API.
+"""Caller authentication for the AgentXDR node's API.
 
 Same model as the broker's ``aab.auth``: bearer tokens stored only as SHA-256
-hashes in ``AGENTDR_TOKENS_FILE`` (default ``<data dir>/tokens.yaml``)::
+hashes in ``AGENTXDR_TOKENS_FILE`` (default ``<data dir>/tokens.yaml``)::
 
     tokens:
       - name: orchestrator-hooks   # recorded as the ingest caller
@@ -15,7 +15,7 @@ Roles
 ``operator``  everything ``auditor`` can do (response actions land in Phase 2)
 
 Fail-closed: with no tokens file, no token authenticates, so every protected
-endpoint answers 401. ``agentdr init node`` writes the file; ``agentdr token
+endpoint answers 401. ``agentxdr init node`` writes the file; ``agentxdr token
 create`` adds to it. A token is printed once and never stored.
 """
 

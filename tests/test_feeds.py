@@ -11,13 +11,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from agentdr.auth import add_token
-from agentdr.collector.feeds import FeedPuller
-from agentdr.collector.sources import fetch_broker_feed, fetch_router_log
-from agentdr.config import Config
-from agentdr.models import Consequence, Origin
-from agentdr.normalizer import from_broker_record, from_routing_row
-from agentdr.server import Plane, build_app
+from agentxdr.auth import add_token
+from agentxdr.collector.feeds import FeedPuller
+from agentxdr.collector.sources import fetch_broker_feed, fetch_router_log
+from agentxdr.config import Config
+from agentxdr.models import Consequence, Origin
+from agentxdr.normalizer import from_broker_record, from_routing_row
+from agentxdr.server import Plane, build_app
 
 
 def decision(seq, did, instance="inv-1", verb="pay", amount=None, tainted=False, chain=(), classification="internal"):
@@ -246,7 +246,7 @@ def test_a_corrupt_cursor_file_starts_from_zero(plane, tmp_path):
 def test_server_starts_the_puller_and_reports_feeds_in_stats(tmp_path, monkeypatch):
     broker = FakeBroker([decision(1, "d1")])
     mock = client_for(broker)
-    monkeypatch.setattr("agentdr.server.httpx.Client", lambda **kw: mock)
+    monkeypatch.setattr("agentxdr.server.httpx.Client", lambda **kw: mock)
     cfg = Config(data_dir=tmp_path / "n", mode="shadow", broker_url="http://broker.test", broker_token="b",
                  feed_interval_s=0.05)
     rd = add_token(cfg.tokens_path, "a", ["auditor"])

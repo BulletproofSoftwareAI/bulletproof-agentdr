@@ -1,5 +1,5 @@
-from agentdr._core.crypto import SigningKey
-from agentdr._core.ledger import Ledger
+from agentxdr._core.crypto import SigningKey
+from agentxdr._core.ledger import Ledger
 
 
 def test_append_and_verify_intact(tmp_path):
