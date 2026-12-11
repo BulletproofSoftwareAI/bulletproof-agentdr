@@ -15,9 +15,32 @@ from .._core.ids import new_id
 from .._core.wire import RouterEvent
 from ..models import AgentEvent, Consequence, Identity, Origin, Sensitivity, SinkTrust, SpanKind
 
-# The broker's deny reason when a verified identity is not bound to the claimed
-# agent class (authz-broker `engine.REASONS["binding"]`).
-BROKER_UNBOUND_REASON = "identity not bound to agent class"
+# The broker's binding deny (authz-broker `attribution.BINDING_REASON`) and the
+# details under it where the identity was never tied to the class it named
+# (`attribution.UNBOUND_DETAILS`; the same strings in every broker release). The
+# reason's other details are a bound identity denied only for its version.
+BROKER_BINDING_REASON = "identity not bound to agent class"
+BROKER_UNBOUND_DETAILS = (
+    "agent class is not enrolled in policy",
+    "verified identity is not bound to this agent class",
+    "agent card attests a different agent class",
+)
+UNVERIFIED_PREFIX = "unverified:"
+
+
+def broker_attributable(record: dict[str, Any]) -> bool:
+    """True unless the broker recorded that the decision's principal claim did not hold.
+
+    The same rule as authz-broker `attribution.attributable`: the identity proof
+    did not verify, or it verified but is not bound to the class it named. A
+    ``did:key`` costs nothing to make, so a verified but unbound proof can name
+    any agent.
+    """
+    principal = record.get("principal")
+    identity = principal.get("identity") if isinstance(principal, dict) else None
+    if isinstance(identity, dict) and identity.get("verified") is False:
+        return False
+    return not (record.get("reason") == BROKER_BINDING_REASON and record.get("detail") in BROKER_UNBOUND_DETAILS)
 
 # OTel GenAI operation name -> our span kind.
 _OTEL_OP_KIND = {
@@ -141,13 +164,12 @@ def from_broker_record(record: dict[str, Any],
     delegating agent of a chained decision can be named (unknown parents are left
     unset).
 
-    The principal is what the caller claimed. The broker records whether its
-    identity proof verified (``principal.identity.verified``). When it did not,
-    anyone could have named any agent, so the step is filed under
-    ``unverified:<claimed instance>``, never under the agent it names, and its
-    claimed class and version do not become a baseline fingerprint. When the
-    identity verified but is not bound to the claimed class, the instance is
-    the proof's own, but the class and version are still only claimed.
+    The principal is what the caller claimed. When the broker recorded that the
+    claim did not hold (see :func:`broker_attributable`), anyone could have named
+    any agent, so the step is filed under ``unverified:<claimed instance>``, never
+    under the agent it names, and its claimed class and version do not become a
+    baseline fingerprint. A bound identity denied only for its version keeps its
+    instance, but its version is unattested, so it adds no fingerprint either.
     """
     if record.get("kind") != "decision":
         return None
@@ -160,11 +182,11 @@ def from_broker_record(record: dict[str, Any],
     chain = record.get("delegation_chain") or []
     instance = str(principal.get("agent_instance") or principal.get("agent_class") or "unknown")
     agent_class = principal.get("agent_class")
-    identity = principal.get("identity")
-    if isinstance(identity, dict) and identity.get("verified") is False:
-        instance = f"unverified:{instance}"
+    if not broker_attributable(record):
+        if not instance.startswith(UNVERIFIED_PREFIX):
+            instance = UNVERIFIED_PREFIX + instance
         agent_class = None
-    elif record.get("reason") == BROKER_UNBOUND_REASON:
+    elif record.get("reason") == BROKER_BINDING_REASON:
         agent_class = None
     verb = action.get("verb")
     parent = str(chain[-1]) if chain else None

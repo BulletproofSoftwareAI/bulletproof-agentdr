@@ -21,7 +21,7 @@ import pytest
 from agentxdr.collector.feeds import FeedPuller
 from agentxdr.config import Config
 from agentxdr.normalizer import from_broker_record
-from agentxdr.normalizer.schema import BROKER_UNBOUND_REASON
+from agentxdr.normalizer.schema import BROKER_BINDING_REASON, BROKER_UNBOUND_DETAILS
 from agentxdr.server import Plane
 
 FIXTURES = Path(__file__).parent / "fixtures" / "aab-principal-v1"
@@ -71,13 +71,42 @@ def test_a_step_is_filed_under_the_named_agent_only_when_its_identity_verified(v
         assert event.fingerprint is None
 
 
-def test_a_verified_identity_not_bound_to_its_class_keeps_the_instance_but_no_fingerprint():
-    valid = next(v for v in VECTORS if v["expect"]["valid"])
-    rec = broker_decision(1, valid["principal"], verified=True)
-    rec.update(decision="deny", reason=BROKER_UNBOUND_REASON)
-    event = from_broker_record(rec)
-    assert event.identity.agent_id == valid["principal"]["agent_instance"]
+VALID = next(v for v in VECTORS if v["expect"]["valid"])["principal"]
+
+
+def binding_deny(seq, principal, detail):
+    rec = broker_decision(seq, principal, verified=True)
+    rec.update(decision="deny", reason=BROKER_BINDING_REASON, detail=detail)
+    return rec
+
+
+def test_the_binding_strings_are_the_brokers():
+    """authz-broker `attribution.BINDING_REASON` / `UNBOUND_DETAILS` (identical in v0.1.0 through main)."""
+    assert BROKER_BINDING_REASON == "identity not bound to agent class"
+    assert BROKER_UNBOUND_DETAILS == ("agent class is not enrolled in policy",
+                                      "verified identity is not bound to this agent class",
+                                      "agent card attests a different agent class")
+
+
+@pytest.mark.parametrize("detail", BROKER_UNBOUND_DETAILS)
+def test_a_verified_identity_not_bound_to_its_class_is_not_the_agent_it_names(detail):
+    """Anyone can mint a did:key and sign a valid proof naming any agent: verified, but not bound."""
+    event = from_broker_record(binding_deny(1, VALID, detail))
+    assert event.identity.agent_id == f"unverified:{VALID['agent_instance']}"
     assert event.fingerprint is None
+
+
+@pytest.mark.parametrize("detail", ["agent version is not pinned in policy",
+                                    "agent card attests a different agent version"])
+def test_a_bound_identity_denied_only_for_its_version_keeps_its_instance_but_no_fingerprint(detail):
+    event = from_broker_record(binding_deny(1, VALID, detail))
+    assert event.identity.agent_id == VALID["agent_instance"]
+    assert event.fingerprint is None
+
+
+def test_an_unverified_label_is_never_prefixed_twice():
+    p = dict(VALID, agent_instance="unverified:inv-1")
+    assert from_broker_record(broker_decision(1, p, verified=False)).identity.agent_id == "unverified:inv-1"
 
 
 def test_a_record_without_the_verified_flag_keeps_the_named_agent():
@@ -96,11 +125,16 @@ def test_a_principal_that_is_not_an_object_is_unmappable(principal):
         from_broker_record(rec)
 
 
-def test_forged_decisions_do_not_land_in_the_named_agents_session(tmp_path):
+FORGED = next(v for v in VECTORS if v["expect"].get("error") == "bad_signature")["principal"]
+
+
+@pytest.mark.parametrize("make", [lambda i: broker_decision(i, FORGED, verified=False),
+                                  lambda i: binding_deny(i, VALID, BROKER_UNBOUND_DETAILS[1])],
+                         ids=["bad-signature", "unbound-did-key"])
+def test_forged_decisions_do_not_land_in_the_named_agents_session(tmp_path, make):
     """Six forged calls naming a real agent: the loop is detected, on the forger's bucket, not the agent."""
-    forged = next(v for v in VECTORS if v["expect"].get("error") == "bad_signature")["principal"]
-    named = forged["agent_instance"]
-    records = [broker_decision(i, forged, verified=False) for i in range(1, 7)]
+    records = [make(i) for i in range(1, 7)]
+    named = records[0]["principal"]["agent_instance"]
 
     def handler(request):
         after = int(request.url.params["after_seq"])

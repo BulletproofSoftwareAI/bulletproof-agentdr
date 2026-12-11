@@ -4,6 +4,21 @@ All notable changes to `bulletproof-agentxdr` are recorded here. The project fol
 [Semantic Versioning](https://semver.org/). The version has one source,
 `src/agentxdr/__init__.py` (`__version__`); `pyproject.toml` reads it.
 
+## 0.4.2 — 2026-12-11 — unbound did:key callers are not filed under the agent they name
+
+### Fixed
+
+- 0.4.1 still filed one kind of forged call under the agent it named: a proof that
+  verifies but whose identity is not bound to the class it claims. Anyone can mint a
+  `did:key` and sign a valid proof naming any agent; the broker denies it as
+  `identity not bound to agent class` with `verified: true`. Those steps (the details
+  `agent class is not enrolled in policy`, `verified identity is not bound to this agent
+  class`, `agent card attests a different agent class`) are now filed under
+  `unverified:<named instance>` too. This is the broker's own attribution rule
+  (bulletproof-authz-broker `attribution.attributable`, PR #12). A bound identity denied
+  only for its version keeps its instance and adds no class fingerprint, as before.
+- A claimed instance that already starts with `unverified:` is not prefixed twice.
+
 ## 0.4.1 — 2026-12-11 — unverified callers are not filed under the agent they name
 
 ### Fixed

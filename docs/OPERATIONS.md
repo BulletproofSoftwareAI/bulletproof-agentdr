@@ -83,10 +83,12 @@ those feeds in the background and runs every step through the same ingest as
   session. A tainted request counts as tool-content origin, an amount makes the
   step financial, and the resource classification is the data sensitivity.
   `control` and `observation` records are counted as ignored. When the broker
-  recorded that the caller's identity proof did not verify, the step is filed
-  under `unverified:<named instance>`, never under the agent it names, and it
-  adds nothing to that agent's baseline; a verified identity that is not bound
-  to its claimed class keeps its instance but adds no class fingerprint.
+  recorded that the caller's claim did not hold (its identity proof did not
+  verify, or verified but is not bound to the class it named: a `did:key` costs
+  nothing to make), the step is filed under `unverified:<named instance>`, never
+  under the agent it names, and adds nothing to that agent's baseline. This is
+  the broker's own attribution rule. A bound identity denied only for its
+  version keeps its instance but adds no class fingerprint.
 - **event-router routing log** (`GET /events?after_id=`): each row's payload is
   read like a `POST /v1/ingest/router` body; the emitter is recorded as
   `event-router`.
