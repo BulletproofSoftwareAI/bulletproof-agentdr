@@ -13,10 +13,11 @@ All notable changes to `bulletproof-agentxdr` are recorded here. The project fol
   the 0.4.1 and 0.4.2 fixes for forged caller identities. The README now names 0.4.3
   throughout, and a test (`tests/test_install.py`) fails CI when the README or `docs/`
   name any release other than `__version__`: every `releases/download/v…/` link, every
-  `bulletproof-agentxdr:<x.y.z>` image tag and the "Released" line. The release workflow
-  already refuses a tag other than `v<__version__>`, so a stale README can no longer ship.
+  `bulletproof-agentxdr:<x.y.z>` image tag and the "Released" line. A version bump that
+  leaves the README behind now fails CI.
 
-No code changes; the image is rebuilt from the same source as 0.4.2.
+No behavior change: apart from the version string (reported by `/health`, the node
+document and `--version`), the image is built from the same source as 0.4.2.
 
 ## 0.4.2 — 2026-12-11 — unbound did:key callers are not filed under the agent they name
 
