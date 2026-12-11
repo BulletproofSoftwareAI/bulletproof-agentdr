@@ -79,7 +79,7 @@ def test_webhook_gets_event_router_shape():
     a.emit(a.build(record_id="rec_1", trace_id="trc_1", agent_id="ag", mode="shadow",
                    detections=[{"signal": "exfiltration", "severity": "high"}]))
     a.drain()
-    assert got and got[0]["category"] == "security" and got[0]["type"] == "agentdr.alert"
+    assert got and got[0]["category"] == "security" and got[0]["type"] == "agentxdr.alert"
     assert got[0]["correlation_id"] == "trc_1" and got[0]["payload"]["signals"] == ["exfiltration"]
     assert a.counters["alerts_delivered"] == 1
 

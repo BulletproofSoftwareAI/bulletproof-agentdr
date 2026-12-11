@@ -21,6 +21,31 @@ disaster recovery. Behavior is unchanged.
 - Repository `BulletproofSoftwareAI/bulletproof-agentdr` → `BulletproofSoftwareAI/bulletproof-agentxdr`.
 - Node document `/.well-known/agentdr-node.json` → `/.well-known/agentxdr-node.json`
   (`"component": "agentxdr"`); `health/v1` `"name": "agentxdr"`.
+- Alert webhook events are `type: agentxdr.alert`, `source: agentxdr` (were `agentdr.alert`,
+  `agentdr`); update any event-router rule that matched the old type.
+
+### Not renamed
+
+- Memgraph labels (`AgentDRAgent`, `AgentDRStep`, `AgentDRTainted`, `AgentDREvent`): they are
+  stored data in a shared graph, and renaming them would cut off existing correlation.
+- The `adr_` token prefix and the ledger format: issued tokens and existing ledgers keep working.
+
+### Upgrading a v0.3.0 Docker install
+
+The compose project, volume and home are now `agentxdr`, `agentxdr-data` and `~/agentxdr`, so
+`install.sh` sets up a new node. To keep the v0.3.0 node's keys, tokens and ledger, copy its
+volume first, then install:
+
+```bash
+docker compose -f ~/agentdr/compose.yaml down
+docker volume create agentxdr_agentxdr-data
+docker run --rm -v agentdr_agentdr-data:/from -v agentxdr_agentxdr-data:/to \
+  --entrypoint sh ghcr.io/bulletproofsoftwareai/bulletproof-agentdr:0.3.0 -c 'cp -a /from/. /to/'
+sh install.sh   # finds the copied node.key and keeps it
+```
+
+Rename the `AGENTDR_*` settings in `~/agentdr/.env` to `AGENTXDR_*` in `~/agentxdr/.env`:
+compose passes only the new names into the container.
 
 ### Kept until 0.5.0
 

@@ -3,7 +3,7 @@
 Every alert is a signed ``alert`` record in the ledger (readable at
 ``GET /v1/alerts``). When ``AGENTXDR_ALERT_WEBHOOK`` is set, each alert is also
 POSTed in the suite's event-router wire shape (category ``security``, type
-``agentdr.alert``) from a bounded background queue: best effort, never blocking
+``agentxdr.alert``) from a bounded background queue: best effort, never blocking
 ingest; a full queue or a failed POST is counted, not retried forever.
 """
 
@@ -60,7 +60,7 @@ class Alerter:
         while True:
             alert = self._q.get()
             event = {
-                "category": "security", "type": "agentdr.alert", "source": "agentdr",
+                "category": "security", "type": "agentxdr.alert", "source": "agentxdr",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "correlation_id": alert["trace_id"], "payload": alert,
             }
