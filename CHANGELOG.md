@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes to `bulletproof-agentdr` are recorded here. The project follows
+[Semantic Versioning](https://semver.org/). The version has one source,
+`src/agentdr/__init__.py` (`__version__`); `pyproject.toml` reads it.
+
+## 0.1.0 — 2026-12-11 — first release
+
+The agent detection-and-response control plane, phases 0 and 1 of [docs/PRD.md](docs/PRD.md).
+Shadow only: detections are measured and recorded, nothing acts. Response (phase 2) is not in
+this release.
+
+### Collector and ledger (phase 0)
+
+- Ingest of event-router events (`POST /v1/ingest/router`) and OTel GenAI spans
+  (`POST /v1/ingest/otel`), normalized to one canonical agent-event with identity,
+  delegation, provenance (`origin`), consequence, sink trust and data sensitivity.
+  Malformed events return 422.
+- Signed, hash-chained SQLite ledger (Ed25519 node key), with feed, record lookup and
+  `agentdr verify-ledger`. Reads and appends are serialized on the shared connection, so
+  concurrent API reads cannot fail mid-append.
+- Content minimization: prompt and completion text never reaches the ledger. `gen_ai.*`
+  values outside a metadata allowlist are replaced by `hmac-sha256:` digests under a
+  per-node key.
+- Bearer tokens stored only as SHA-256 hashes, compared in constant time, with roles
+  `ingest`, `auditor` and `operator`. With no tokens file every protected endpoint answers 401.
+- `agentdr init node`, `agentdr serve`, `agentdr token create`.
+
+### Detection (phase 1)
+
+- A versioned catalog (`detect/catalog.yaml`) of the PRD's 9 behaviors; every detection
+  record carries the catalog version and its framework mapping.
+- Tier 1 (deterministic, per event): injection by provenance, scope violation, excessive
+  agency, exfiltration, secret in content (pattern name only is recorded).
+- Tier 2 (session and baseline): runaway loop, call-rate spike, memory poisoning,
+  multi-agent cascade. Baselines are keyed to an agent/model fingerprint.
+- Tier 3 (local LLM judge over Ollama): risk-triggered, prompt-hardened, closed reason enum.
+  Plaintext is read in memory only; only the verdict, reason code and content digest are
+  signed. Fail-open: an unreachable judge never blocks ingest and is counted as
+  `judge_unavailable`.
+- Judge provenance gate: on steps whose origin is `user`, the judge's `indirect_injection`
+  and `goal_drift` verdicts are dropped. A missing or unknown origin keeps them (fail closed).
+- One detection per signal per step: when several tiers raise the same signal, one
+  detection is recorded with the highest severity and confidence and the contributing tiers
+  in `tiers` (for example `[1, 3]`).
+- Correlation graph behind one interface: in-memory by default, Memgraph when
+  `AGENTDR_MEMGRAPH_URI` is set (optional `memgraph` extra).
+- Alerts: detections at or above `AGENTDR_ALERT_THRESHOLD` become signed `alert` records,
+  served at `GET /v1/alerts`, with an optional webhook in the event-router wire shape.
+- A broker feed poller (`collector.sources.poll_broker_feed`, paging with `after_seq`) and a
+  thin broker client for freeze and escalations (`respond.Responder`). Neither is started by
+  `agentdr serve` yet; wiring them in is phase 2.
+
+### Analyst console
+
+- `/console`: read-only and token-gated (auditor or operator). Status tiles, alerts by
+  severity, a per-session timeline with each step's detections, and the catalog. Built only
+  on the read APIs and served under a strict Content-Security-Policy with no inline script or
+  style; every value renders as text.
+
+### Packaging
+
+- Hash-pinned `requirements.txt` compiled from `requirements.in`; every pin was uploaded to
+  PyPI at least 14 days before this release (compiled with `--exclude-newer 2026-11-27`).
+- `cryptography` on the suite's line (`>=50.0.2,<51.0`).
+- Dockerfile installing from the hash-pinned requirements; CI on GitHub Actions.

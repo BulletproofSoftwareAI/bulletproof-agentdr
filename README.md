@@ -61,9 +61,11 @@ curl -s localhost:8701/v1/ledger/verify -H "Authorization: Bearer $READ_TOKEN"
 | Phase | What | Where |
 | --- | --- | --- |
 | 0 | Collector, canonical schema, signed ledger, read-only console, token auth, content minimization — **shipped** | `src/agentdr/` |
-| 1 | Correlation graph, tiered detection (3 tiers), 9-behavior catalog, alerting — **shipped, shadow-only** | `graph/`, `detect/`, `alerts.py` |
+| 1 | Correlation graph, tiered detection (3 tiers), 9-behavior catalog, alerting, analyst console — **shipped, shadow-only** | `graph/`, `detect/`, `alerts.py`, `console/` |
 | 2 | Response via broker freeze/escalations | `respond/` |
 | 3 | A2A/delegation detections, SIEM federation, multi-tenant | — |
+
+Released: **0.1.0** (phases 0 and 1) — see [CHANGELOG.md](CHANGELOG.md).
 
 Design rationale and the full PRD: the AgentDR PRD doc (see `docs/PRD.md`).
 

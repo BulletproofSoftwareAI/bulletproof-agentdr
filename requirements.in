@@ -1,6 +1,8 @@
 # Runtime dependencies, as ranges: edit THIS file, then regenerate the
 # hash-pinned requirements.txt that pip, the Dockerfile and scanners use:
-#   uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes -o requirements.txt
+#   uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes \
+#     --exclude-newer <today minus 14 days> -o requirements.txt
+# The cutoff keeps every pin at least 14 days old (the suite's dependency cooldown).
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.30,<1.0
 pydantic>=2.7,<3.0
