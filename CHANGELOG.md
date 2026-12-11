@@ -4,6 +4,21 @@ All notable changes to `bulletproof-agentxdr` are recorded here. The project fol
 [Semantic Versioning](https://semver.org/). The version has one source,
 `src/agentxdr/__init__.py` (`__version__`); `pyproject.toml` reads it.
 
+## 0.4.3 — 2026-12-11 — the README installs the release it ships with
+
+### Fixed
+
+- The README at v0.4.2 still downloaded the v0.4.0 `install.sh`, verified the 0.4.0
+  image and said "Released: 0.4.0", so anyone following it installed a version without
+  the 0.4.1 and 0.4.2 fixes for forged caller identities. The README now names 0.4.3
+  throughout, and a test (`tests/test_install.py`) fails CI when the README or `docs/`
+  name any release other than `__version__`: every `releases/download/v…/` link, every
+  `bulletproof-agentxdr:<x.y.z>` image tag and the "Released" line. A version bump that
+  leaves the README behind now fails CI.
+
+No behavior change: apart from the version string (reported by `/health`, the node
+document and `--version`), the image is built from the same source as 0.4.2.
+
 ## 0.4.2 — 2026-12-11 — unbound did:key callers are not filed under the agent they name
 
 ### Fixed
