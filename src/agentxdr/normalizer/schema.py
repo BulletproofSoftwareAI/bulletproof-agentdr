@@ -15,6 +15,10 @@ from .._core.ids import new_id
 from .._core.wire import RouterEvent
 from ..models import AgentEvent, Consequence, Identity, Origin, Sensitivity, SinkTrust, SpanKind
 
+# The broker's deny reason when a verified identity is not bound to the claimed
+# agent class (authz-broker `engine.REASONS["binding"]`).
+BROKER_UNBOUND_REASON = "identity not bound to agent class"
+
 # OTel GenAI operation name -> our span kind.
 _OTEL_OP_KIND = {
     "chat": SpanKind.llm,
@@ -136,16 +140,32 @@ def from_broker_record(record: dict[str, Any],
     ``agent_of`` maps a decision id to the agent instance that made it, so the
     delegating agent of a chained decision can be named (unknown parents are left
     unset).
+
+    The principal is what the caller claimed. The broker records whether its
+    identity proof verified (``principal.identity.verified``). When it did not,
+    anyone could have named any agent, so the step is filed under
+    ``unverified:<claimed instance>``, never under the agent it names, and its
+    claimed class and version do not become a baseline fingerprint. When the
+    identity verified but is not bound to the claimed class, the instance is
+    the proof's own, but the class and version are still only claimed.
     """
     if record.get("kind") != "decision":
         return None
     principal = record.get("principal") or {}
+    if not isinstance(principal, dict):
+        raise ValueError("broker record principal is not an object")
     action = record.get("action") or {}
     resource = record.get("resource") or {}
     context = record.get("context") or {}
     chain = record.get("delegation_chain") or []
     instance = str(principal.get("agent_instance") or principal.get("agent_class") or "unknown")
     agent_class = principal.get("agent_class")
+    identity = principal.get("identity")
+    if isinstance(identity, dict) and identity.get("verified") is False:
+        instance = f"unverified:{instance}"
+        agent_class = None
+    elif record.get("reason") == BROKER_UNBOUND_REASON:
+        agent_class = None
     verb = action.get("verb")
     parent = str(chain[-1]) if chain else None
     delegated_by = agent_of(parent) if (parent and agent_of) else None

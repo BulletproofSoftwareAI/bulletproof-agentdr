@@ -4,6 +4,30 @@ All notable changes to `bulletproof-agentxdr` are recorded here. The project fol
 [Semantic Versioning](https://semver.org/). The version has one source,
 `src/agentxdr/__init__.py` (`__version__`); `pyproject.toml` reads it.
 
+## 0.4.1 — 2026-12-11 — unverified callers are not filed under the agent they name
+
+### Fixed
+
+- A broker decision whose caller's identity proof did not verify (the broker records
+  `principal.identity.verified: false`) was filed under the agent instance the caller
+  *claimed*. Anyone able to reach a policy enforcement point could send forged
+  `X-AAB-Principal` headers naming a real agent and have the denied steps raise
+  detections and alerts against that agent and feed its baseline. Such a step is now
+  filed under `unverified:<named instance>`, adds no class fingerprint, and is still
+  recorded and detected on, so impersonation attempts stay visible. A verified identity
+  the broker found not bound to its claimed class keeps its instance but adds no class
+  fingerprint. Records without the flag (other emitters) are read as before.
+- A broker record whose `principal` is not an object is skipped and counted as
+  unmappable, with a clear error.
+
+### Added
+
+- The broker's `aab-principal-v1` contract vectors (bulletproof-authz-broker 07e41f9), vendored
+  in `tests/fixtures/aab-principal-v1/` and pinned to the published sha256. AgentXDR neither
+  signs nor verifies `X-AAB-Principal` (its `_core` has no JWS code, so the broker's
+  list-valued `alg`/`kid` crash cannot occur here); the vectors are used as the principals a
+  broker decision can carry, and every one of the 28 is checked to be filed correctly.
+
 ## 0.4.0 — 2026-12-11 — renamed to AgentXDR
 
 AgentDR is now AgentXDR (agent extended detection and response): "AgentDR" read as
