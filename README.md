@@ -65,7 +65,7 @@ curl -s localhost:8701/v1/ledger/verify -H "Authorization: Bearer $READ_TOKEN"
 | 2 | Response via broker freeze/escalations | `respond/` |
 | 3 | A2A/delegation detections, SIEM federation, multi-tenant | — |
 
-Released: **0.1.0** (phases 0 and 1) — see [CHANGELOG.md](CHANGELOG.md).
+Released: **0.2.0** (phases 0 and 1, plus feed pullers for the broker and event-router) — see [CHANGELOG.md](CHANGELOG.md).
 
 Design rationale and the full PRD: the AgentDR PRD doc (see `docs/PRD.md`).
 

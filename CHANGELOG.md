@@ -4,6 +4,32 @@ All notable changes to `bulletproof-agentdr` are recorded here. The project foll
 [Semantic Versioning](https://semver.org/). The version has one source,
 `src/agentdr/__init__.py` (`__version__`); `pyproject.toml` reads it.
 
+## 0.2.0 — 2026-12-11 — feed pullers
+
+AgentDR now reads the suite's own traffic: `agentdr serve` pulls the broker's decision feed and
+event-router's routing log in the background. Still shadow only.
+
+### Added
+
+- Feed pullers (`agentdr.collector.feeds`), on when `AGENTDR_BROKER_URL` or the new
+  `AGENTDR_ROUTER_URL` is set: the broker's `GET /v1/feed?after_seq=` and event-router's
+  `GET /events?after_id=`. Each feed resumes from its cursor in `<data dir>/feeds.json`, saved
+  after every page and advanced row by row, so a restart or a failed ingest neither skips nor
+  repeats a step. Unmappable rows are skipped and counted; an unreachable feed is counted and
+  retried, and never stops the node. Per-feed counters are in `GET /v1/stats` under `feeds`.
+- Broker decisions map to agent steps: one agent instance's decisions are a session, a tainted
+  request is tool-content origin, an amount is financial, the resource classification is the
+  data sensitivity, and a delegated decision names the agent of its parent decision.
+- `AGENTDR_ROUTER_URL`, `AGENTDR_ROUTER_TOKEN`, `AGENTDR_FEED_INTERVAL_S`.
+
+### Fixed
+
+- The Phase-0 broker poller read an `events` key; the broker's feed answers `records`, so it
+  would have read nothing. It was never started, so no data was lost; it is replaced by the
+  puller above, and a feed body without its list is now an error, not an empty page.
+- Ingest is serialized. The HTTP ingest routes already ran concurrently in the server's
+  threadpool, and the correlation graph and session state they update are not thread-safe.
+
 ## 0.1.0 — 2026-12-11 — first release
 
 The agent detection-and-response control plane, phases 0 and 1 of [docs/PRD.md](docs/PRD.md).

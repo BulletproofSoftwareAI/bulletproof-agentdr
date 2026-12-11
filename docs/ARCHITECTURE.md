@@ -11,9 +11,11 @@ agents/frameworks ──signed telemetry──▶ collector ─▶ normalizer �
                                             respond ──freeze/escalate──▶ broker
 ```
 
-- **collector** — HTTP ingest (`/v1/ingest/*`) and, integrated, a tail of the
-  broker's `/v1/feed/stream` and the orchestrator hooks. Minimizes content
-  (keyed digests) before anything is signed.
+- **collector** — HTTP ingest (`/v1/ingest/*`) and, integrated, background
+  pullers for the broker's decision feed (`/v1/feed?after_seq=`) and
+  event-router's routing log (`/events?after_id=`), each resuming from a cursor
+  in `feeds.json`. Minimizes content (keyed digests) before anything is signed.
+  Every path into the ledger goes through one ingest, one event at a time.
 - **normalizer** — OTel GenAI spans and event-router events → `AgentEvent`,
   including the suite's `bulletproof.*` fields: identity and delegation
   (`delegated_by`), provenance, consequence, sink trust, data sensitivity and

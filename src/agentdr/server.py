@@ -13,14 +13,21 @@ Phase 0 surface (role required; see :mod:`agentdr.auth`):
   GET  /v1/alerts          auditor | operator  recent alerts
   GET  /v1/stats           auditor | operator  engine, judge and alert counters
   GET  /v1/catalog         auditor | operator  the loaded detection catalog
+
+With AGENTDR_BROKER_URL or AGENTDR_ROUTER_URL set, a background puller also
+ingests the broker's decision feed and event-router's routing log
+(:mod:`agentdr.collector.feeds`).
 """
 
 from __future__ import annotations
 
 import json
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -30,6 +37,7 @@ from ._core.ledger import Ledger
 from .alerts import Alerter
 from .auth import TokenEntry, TokenStore
 from .collector import Collector
+from .collector.feeds import FeedPuller
 from .config import Config
 from .detect import Engine, Judge, detection_dict
 from .graph import GraphStore, InMemoryGraph
@@ -59,6 +67,15 @@ class Plane:
         judge = Judge(config.judge_url, config.judge_model, config.judge_timeout_s) if config.judge_url else None
         self.engine = Engine(graph=self.graph, judge=judge)
         self.alerter = Alerter(config.alert_threshold, config.alert_webhook, config.alert_webhook_token)
+        # One ingest at a time: the HTTP routes run in a threadpool and the feed
+        # puller on its own thread, and the graph and session state they update
+        # are not thread-safe.
+        self._ingest_lock = threading.Lock()
+        self.feeds = FeedPuller(self.ingest, config.feeds_path, config.feed_interval_s)
+        if config.broker_url:
+            self.feeds.add_broker(httpx.Client(timeout=10.0), config.broker_url, config.broker_token)
+        if config.router_url:
+            self.feeds.add_router(httpx.Client(timeout=10.0), config.router_url, config.router_token)
 
     @staticmethod
     def _graph(config: Config) -> GraphStore:
@@ -69,6 +86,10 @@ class Plane:
         return InMemoryGraph()
 
     def ingest(self, raw) -> dict[str, Any]:
+        with self._ingest_lock:
+            return self._ingest(raw)
+
+    def _ingest(self, raw) -> dict[str, Any]:
         # The raw event (with plaintext) is only ever held here, in memory: the
         # collector signs the minimized copy, the engine reads plaintext for
         # credential patterns and the judge, and emits enum/id-only detections.
@@ -119,7 +140,16 @@ def role(*allowed: str):
 def build_app(config: Config | None = None, tokens: TokenStore | None = None) -> FastAPI:
     config = config or Config.from_env()
     plane = Plane(config)
-    app = FastAPI(title="AgentDR", version=__version__)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        plane.feeds.start()
+        try:
+            yield
+        finally:
+            plane.feeds.stop()
+
+    app = FastAPI(title="AgentDR", version=__version__, lifespan=lifespan)
     app.state.plane = plane
     # Fail-closed: with no tokens file, no token authenticates.
     app.state.tokens = tokens if tokens is not None else TokenStore.load_or_empty(config.tokens_path)
@@ -177,7 +207,8 @@ def build_app(config: Config | None = None, tokens: TokenStore | None = None) ->
                 "judge": {"enabled": bool(plane.engine.judge and plane.engine.judge.enabled),
                           "model": plane.engine.judge.model if plane.engine.judge else None},
                 "alert_threshold": plane.alerter.threshold,
-                "counters": {**plane.engine.counters, **plane.alerter.counters}}
+                "counters": {**plane.engine.counters, **plane.alerter.counters},
+                "feeds": plane.feeds.stats()}
 
     @app.get("/v1/catalog")
     def catalog(_c: TokenEntry = reader) -> dict[str, Any]:

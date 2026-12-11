@@ -8,7 +8,8 @@ emitter sets them, and default conservatively when it does not.
 
 from __future__ import annotations
 
-from typing import Any
+import json
+from typing import Any, Callable
 
 from .._core.ids import new_id
 from .._core.wire import RouterEvent
@@ -102,4 +103,64 @@ def from_router_event(event: RouterEvent) -> AgentEvent:
         attrs={k: v for k, v in p.items() if k.startswith("gen_ai.")},
         emitter=event.source,
         **_extensions(p),
+    )
+
+
+def from_routing_row(row: dict[str, Any]) -> AgentEvent:
+    """Map one event-router routing-log row (``GET /events``) to an AgentEvent.
+
+    The routing log keeps the event's category, type, correlation id, time and
+    payload, but not its ``source``; the emitter is recorded as event-router,
+    the service that logged it (never the agent).
+    """
+    raw = row.get("payload_json")
+    payload = json.loads(raw) if isinstance(raw, str) and raw else {}
+    if not isinstance(payload, dict):
+        raise ValueError("routing-log payload is not an object")
+    return from_router_event(RouterEvent(category=row["category"], type=row["type"], source="event-router",
+                                         timestamp=row["timestamp"], correlation_id=row.get("correlation_id"),
+                                         payload=payload))
+
+
+def from_broker_record(record: dict[str, Any],
+                       agent_of: Callable[[str], str | None] | None = None) -> AgentEvent | None:
+    """Map one authz-broker ledger record (``GET /v1/feed``) to an AgentEvent.
+
+    Only ``decision`` records are agent steps; ``control`` and ``observation``
+    records return None. Each decision is a tool call by the agent instance it
+    names, so a session is one agent instance's decisions in order. Every
+    decision went through the broker's authority check, so it carries a token
+    (the decision id) scoped to its own verb. A tainted request is treated as
+    coming from tool content; otherwise origin is unknown. Only an amount
+    makes a step financial: the record says nothing about reversibility.
+    ``agent_of`` maps a decision id to the agent instance that made it, so the
+    delegating agent of a chained decision can be named (unknown parents are left
+    unset).
+    """
+    if record.get("kind") != "decision":
+        return None
+    principal = record.get("principal") or {}
+    action = record.get("action") or {}
+    resource = record.get("resource") or {}
+    context = record.get("context") or {}
+    chain = record.get("delegation_chain") or []
+    instance = str(principal.get("agent_instance") or principal.get("agent_class") or "unknown")
+    agent_class = principal.get("agent_class")
+    verb = action.get("verb")
+    parent = str(chain[-1]) if chain else None
+    delegated_by = agent_of(parent) if (parent and agent_of) else None
+    return AgentEvent(
+        trace_id=f"aab:{instance}",
+        span_id=str(record["decision_id"]),
+        parent_span_id=parent,
+        ts=str(record["ts"]),
+        kind=SpanKind.tool_call,
+        identity=Identity(agent_id=instance, token_id=str(record["decision_id"]), scope=verb,
+                          delegated_by=delegated_by),
+        origin=Origin.tool_content if context.get("tainted") else Origin.unknown,
+        consequence=Consequence.financial if context.get("amount") is not None else Consequence.read_only,
+        tool=verb,
+        data_sensitivity=_enum_or_none(Sensitivity, resource.get("classification")),
+        fingerprint=f"{agent_class}@{principal.get('agent_version')}" if agent_class else None,
+        emitter="authz-broker",
     )

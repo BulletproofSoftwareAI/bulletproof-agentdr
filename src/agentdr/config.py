@@ -3,7 +3,10 @@
 AGENTDR_DATA_DIR   where the node key and ledger live (default ./.agentdr)
 AGENTDR_MODE       shadow | enforce (default shadow)
 AGENTDR_BROKER_URL the authz broker base url (for Respond + feed ingest)
-AGENTDR_BROKER_TOKEN  bearer token for the broker
+AGENTDR_BROKER_TOKEN  bearer token for the broker (auditor role, to read its feed)
+AGENTDR_ROUTER_URL    event-router base url; set it to pull the routing log
+AGENTDR_ROUTER_TOKEN  bearer token for event-router
+AGENTDR_FEED_INTERVAL_S  seconds between feed pulls (default 5)
 AGENTDR_TOKENS_FILE   this node's API tokens (default <data dir>/tokens.yaml)
 AGENTDR_JUDGE_URL     Ollama base url for the tier-3 judge (unset = judge off)
 AGENTDR_JUDGE_MODEL   model the judge uses (default llama3.2)
@@ -38,6 +41,13 @@ class Config:
     alert_threshold: str = "high"
     alert_webhook: str | None = None
     alert_webhook_token: str | None = None
+    router_url: str | None = None
+    router_token: str | None = None
+    feed_interval_s: float = 5.0
+
+    @property
+    def feeds_path(self) -> Path:
+        return self.data_dir / "feeds.json"
 
     @property
     def key_path(self) -> Path:
@@ -74,4 +84,7 @@ class Config:
             alert_threshold=os.environ.get("AGENTDR_ALERT_THRESHOLD", "high"),
             alert_webhook=os.environ.get("AGENTDR_ALERT_WEBHOOK") or None,
             alert_webhook_token=os.environ.get("AGENTDR_ALERT_WEBHOOK_TOKEN") or None,
+            router_url=os.environ.get("AGENTDR_ROUTER_URL") or None,
+            router_token=os.environ.get("AGENTDR_ROUTER_TOKEN") or None,
+            feed_interval_s=float(os.environ.get("AGENTDR_FEED_INTERVAL_S", "5")),
         )

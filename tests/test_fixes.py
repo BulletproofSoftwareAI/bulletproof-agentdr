@@ -3,25 +3,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agentdr.auth import add_token
-from agentdr.collector.sources import poll_broker_feed
 from agentdr.config import Config
 from agentdr.server import build_app
-
-
-def test_broker_poller_uses_after_seq_and_bearer():
-    seen = []
-
-    def handler(request):
-        seen.append(request)
-        return httpx.Response(200, json={"events": [{"category": "agent", "type": "decision", "source": "aab",
-                                                     "timestamp": "2026-12-10T00:00:00Z", "payload": {}}]})
-
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    events = list(poll_broker_feed("http://broker.test", token="t0k", after_seq=42, limit=10, client=client))
-    assert len(events) == 1 and events[0].source == "aab"
-    q = dict(seen[0].url.params)
-    assert q == {"after_seq": "42", "limit": "10"} and "since" not in q
-    assert seen[0].headers["authorization"] == "Bearer t0k"
 
 
 @pytest.fixture

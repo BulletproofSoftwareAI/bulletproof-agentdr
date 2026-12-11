@@ -19,8 +19,11 @@ Environment:
 | `AGENTDR_DATA_DIR` | `.agentdr` | node key, privacy key, tokens + ledger location |
 | `AGENTDR_TOKENS_FILE` | `<data dir>/tokens.yaml` | this node's API tokens: `{tokens: [{name, sha256, roles}]}` |
 | `AGENTDR_MODE` | `shadow` | `shadow` records, `enforce` acts |
-| `AGENTDR_BROKER_URL` | — | broker base URL for Respond + feed ingest |
-| `AGENTDR_BROKER_TOKEN` | — | bearer token for the broker |
+| `AGENTDR_BROKER_URL` | — | broker base URL; when set, its decision feed is pulled (and Respond uses it in Phase 2) |
+| `AGENTDR_BROKER_TOKEN` | — | bearer token for the broker; the feed needs the `auditor` role |
+| `AGENTDR_ROUTER_URL` | — | event-router base URL; when set, its routing log is pulled |
+| `AGENTDR_ROUTER_TOKEN` | — | event-router's token (its `EVENT_ROUTER_TOKEN`) |
+| `AGENTDR_FEED_INTERVAL_S` | `5` | seconds between pulls of each feed |
 | `AGENTDR_JUDGE_URL` | — (judge off) | Ollama base URL for the tier-3 judge, e.g. `http://127.0.0.1:11434` |
 | `AGENTDR_JUDGE_MODEL` | `llama3.2` | model the judge calls |
 | `AGENTDR_JUDGE_TIMEOUT_S` | `20` | seconds per judge call; on timeout the step is not judged (fail-open, counted) |
@@ -43,6 +46,29 @@ and counters (`judged`, `judge_unavailable`, `judge_unparseable`, `alerts`,
 The judge sees plaintext in memory on high-consequence or already-flagged
 steps only. Point it at a local model; a hosted endpoint would send prompt and
 tool content off the host.
+
+## Feeds
+
+With `AGENTDR_BROKER_URL` or `AGENTDR_ROUTER_URL` set, `agentdr serve` pulls
+those feeds in the background and runs every step through the same ingest as
+`POST /v1/ingest/*`:
+
+- **Broker decisions** (`GET /v1/feed?after_seq=`): each `decision` record is a
+  tool call by the agent instance it names, and one instance's decisions form a
+  session. A tainted request counts as tool-content origin, an amount makes the
+  step financial, and the resource classification is the data sensitivity.
+  `control` and `observation` records are counted as ignored.
+- **event-router routing log** (`GET /events?after_id=`): each row's payload is
+  read like a `POST /v1/ingest/router` body; the emitter is recorded as
+  `event-router`.
+
+The last ingested position of each feed is in `<data dir>/feeds.json`, written
+after every page, so a restart neither skips nor repeats rows. A row that cannot
+be mapped is skipped and counted; a feed that is down is counted and retried on
+the next pull, and never stops the node. `GET /v1/stats` shows, per feed,
+`pulled`, `ingested`, `ignored`, `skipped`, `errors`, `cursor` and `last_error`.
+
+Ingest is serialized: a slow judge call delays the next step, it never drops it.
 
 ## Tokens
 

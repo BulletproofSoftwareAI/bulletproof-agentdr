@@ -1,30 +1,51 @@
-"""Telemetry sources the collector can pull from.
+"""Telemetry sources the collector pulls from.
 
-Phase 0 ships the broker-feed poller: the broker already emits exactly the
-events AgentDR wants on `/v1/feed`, so dogfooding needs no new instrumentation.
-The orchestrator-hook tap (emit canonical events straight from the Claude Code
-hooks) lands next to it.
+Two feeds, each read with a cursor so a consumer resumes where it stopped:
+
+- the broker's signed decision feed, ``GET /v1/feed?after_seq=N`` (an auditor
+  or operator token), which answers ``{"records": [...], "next_after_seq": N}``;
+- event-router's routing log, ``GET /events?after_id=N`` (the router token),
+  which answers ``{"events": [...], "count": n}``, oldest first after the cursor.
+
+Both return the raw rows; mapping them to agent-events is the normalizer's job.
 """
 
 from __future__ import annotations
 
-from typing import Iterator
+from typing import Any
 
 import httpx
 
-from .._core.wire import RouterEvent
+PAGE = 100
 
 
-def poll_broker_feed(base_url: str, token: str | None = None, after_seq: int = 0, limit: int = 100,
-                     client: httpx.Client | None = None) -> Iterator[RouterEvent]:
-    """Yield RouterEvents from the broker's `/v1/feed` after a sequence cursor.
-
-    A thin poller to start; swap for the `/v1/feed/stream` SSE endpoint once the
-    collector runs as a long-lived service.
-    """
+def _get(client: httpx.Client, url: str, token: str | None, params: dict[str, Any]) -> dict[str, Any]:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    get = client.get if client else httpx.get
-    resp = get(f"{base_url}/v1/feed", params={"after_seq": after_seq, "limit": limit}, headers=headers, timeout=5.0)
+    resp = client.get(url, params=params, headers=headers)
     resp.raise_for_status()
-    for row in resp.json().get("events", []):
-        yield RouterEvent(**row)
+    body = resp.json()
+    if not isinstance(body, dict):
+        raise ValueError("feed answered with a non-object body")
+    return body
+
+
+def fetch_broker_feed(client: httpx.Client, base_url: str, token: str | None, after_seq: int,
+                      limit: int = PAGE) -> tuple[list[dict[str, Any]], int]:
+    """One page of broker ledger records after ``after_seq``, and the next cursor."""
+    body = _get(client, f"{base_url.rstrip('/')}/v1/feed", token, {"after_seq": after_seq, "limit": limit})
+    records = body.get("records")
+    if not isinstance(records, list):
+        raise ValueError("broker feed has no records list")
+    nxt = max([after_seq] + [r["seq"] for r in records if isinstance(r, dict) and isinstance(r.get("seq"), int)])
+    return records, nxt
+
+
+def fetch_router_log(client: httpx.Client, base_url: str, token: str | None, after_id: int,
+                     limit: int = PAGE) -> tuple[list[dict[str, Any]], int]:
+    """One page of event-router routing-log rows after ``after_id``, and the next cursor."""
+    body = _get(client, f"{base_url.rstrip('/')}/events", token, {"after_id": after_id, "limit": limit})
+    rows = body.get("events")
+    if not isinstance(rows, list):
+        raise ValueError("routing log has no events list")
+    nxt = max([after_id] + [r["id"] for r in rows if isinstance(r, dict) and isinstance(r.get("id"), int)])
+    return rows, nxt
