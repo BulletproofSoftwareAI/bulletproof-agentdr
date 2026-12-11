@@ -1,7 +1,7 @@
 """The AgentDR node: a FastAPI control plane mirroring the broker's shape.
 
 Phase 0 surface (role required; see :mod:`agentdr.auth`):
-  GET  /health                         public
+  GET  /health                         public (health/v1: status ok, degraded or down, per-check detail)
   GET  /.well-known/agentdr-node.json  public
   GET  /console                        public page; it asks for a token
   GET  /console/{app.js,console.css}   public static assets (strict CSP)
@@ -48,6 +48,8 @@ from ._core.wire import RouterEvent
 CONSOLE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
                "img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 CONSOLE_ASSETS = {"app.js": "text/javascript", "console.css": "text/css"}
+# health/v1 statuses, best to worst; "off" (not configured) never lowers the result.
+HEALTH_RANK = {"off": 0, "ok": 0, "degraded": 1, "down": 2}
 
 
 class Plane:
@@ -115,6 +117,49 @@ class Plane:
         return {"record_id": record["record_id"], "seq": record["seq"],
                 "detections": detections, "alert": alerted}
 
+    def health(self) -> dict[str, Any]:
+        """The health/v1 document: one check per dependency, worst status wins.
+
+        The ledger is required (down if it cannot be read). The judge, each
+        feed and the alert webhook are optional: "off" when not configured,
+        "degraded" with the reason when configured and failing, never "down".
+        Details carry counts and error class names only, never URLs or content.
+        """
+        checks: list[dict[str, str]] = []
+        try:
+            checks.append({"name": "ledger", "status": "ok", "detail": f"{self.ledger.head()} records"})
+        except Exception as exc:  # noqa: BLE001 - a health probe reports, it does not raise
+            checks.append({"name": "ledger", "status": "down", "detail": f"unreadable ({type(exc).__name__})"})
+        judge = self.engine.judge
+        if not (judge and judge.enabled):
+            checks.append({"name": "judge", "status": "off", "detail": "not configured"})
+        elif self.engine.judge_ok is False:
+            checks.append({"name": "judge", "status": "degraded",
+                           "detail": "last call failed; tier 3 is skipped until it answers"})
+        else:
+            checks.append({"name": "judge", "status": "ok",
+                           "detail": f"{judge.model}" + ("" if self.engine.judge_ok else ", not called yet")})
+        feeds = self.feeds.stats()
+        for name, label in (("broker", "broker_feed"), ("event_router", "router_feed")):
+            f = feeds.get(name)
+            if f is None:
+                checks.append({"name": label, "status": "off", "detail": "not configured"})
+            elif f["last_error"]:
+                checks.append({"name": label, "status": "degraded",
+                               "detail": f"last pull failed ({f['last_error']}); cursor {f['cursor']}"})
+            else:
+                checks.append({"name": label, "status": "ok", "detail": f"cursor {f['cursor']}"})
+        if not self.alerter.webhook:
+            checks.append({"name": "alert_webhook", "status": "off", "detail": "not configured"})
+        elif self.alerter.delivery_ok is False:
+            checks.append({"name": "alert_webhook", "status": "degraded", "detail": "last delivery failed"})
+        else:
+            checks.append({"name": "alert_webhook", "status": "ok", "detail": "delivering"})
+        worst = max((HEALTH_RANK[c["status"]] for c in checks), default=0)
+        status = next(s for s, r in HEALTH_RANK.items() if r == worst and s != "off")
+        return {"contract": "health/v1", "name": "agentdr", "version": __version__, "status": status,
+                "checks": checks, "ok": status != "down", "mode": self.engine.mode()}
+
     def records(self, kind: str, limit: int) -> list[dict[str, Any]]:
         rows = [r for r in self.ledger if r["kind"] == kind][-limit:]
         return [{"seq": r["seq"], "record_id": r["record_id"], "ts": r["ts"],
@@ -157,8 +202,11 @@ def build_app(config: Config | None = None, tokens: TokenStore | None = None) ->
     reader = Depends(role("auditor", "operator"))
 
     @app.get("/health")
-    def health() -> dict[str, Any]:
-        return {"ok": True, "version": __version__, "mode": plane.engine.mode()}
+    def health():
+        # health/v1: 200 while ok or degraded, 503 when down.
+        doc = plane.health()
+        return JSONResponse(doc, status_code=503 if doc["status"] == "down" else 200,
+                            headers={"Cache-Control": "no-store"})
 
     @app.get("/.well-known/agentdr-node.json")
     def node() -> dict[str, Any]:

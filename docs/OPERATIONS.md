@@ -1,5 +1,28 @@
 # Operations
 
+## Install
+
+`sh install.sh` (README) runs the signed image with `compose.yaml`; the node's state is
+the `agentdr-data` volume. Settings are environment variables, set in `.env` beside
+`compose.yaml`. Back up the volume; it holds the keys and the ledger.
+
+## Health
+
+`GET /health` is public and speaks the draft `health/v1` contract: `contract`, `name`,
+`version`, `status` (`ok`, `degraded` or `down`) and `checks`, one per dependency, each
+`{name, status, detail}`. It answers 200 unless `down` (503).
+
+| Check | Required | Status |
+| --- | --- | --- |
+| `ledger` | yes | `ok` with the record count; `down` if it cannot be read |
+| `judge` | no | `off` if not configured; `degraded` after a failed call (tier 3 is skipped until it answers) |
+| `broker_feed`, `router_feed` | no | `off` if not configured; `degraded` with the error class and cursor after a failed pull |
+| `alert_webhook` | no | `off` if not configured; `degraded` after a failed delivery |
+
+The worst check wins, and `off` never lowers the status: AgentDR alone is `ok`. Details
+carry counts and error class names only, never URLs, tokens or content. `ok` and `mode`
+are kept for older readers.
+
 ## Run
 
 ```bash

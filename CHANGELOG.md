@@ -4,6 +4,31 @@ All notable changes to `bulletproof-agentdr` are recorded here. The project foll
 [Semantic Versioning](https://semver.org/). The version has one source,
 `src/agentdr/__init__.py` (`__version__`); `pyproject.toml` reads it.
 
+## 0.3.0 — 2026-12-11 — standalone install, signed image, health/v1
+
+AgentDR installs and runs on its own (the Bulletproof standalone-tools plan).
+
+### Added
+
+- `install.sh`: one command installs and starts AgentDR with Docker compose, checks the image
+  signature when cosign is present, prints the first tokens once, and re-runs as an upgrade
+  that keeps the data. `compose.yaml` publishes on loopback only, read-only, all capabilities
+  dropped, no-new-privileges.
+- Release workflow (`.github/workflows/release.yml`): on a published release it scans the
+  image with trivy (a fixable HIGH or CRITICAL fails the release), pushes amd64 and arm64 to
+  `ghcr.io/bulletproofsoftwareai/bulletproof-agentdr`, signs the digest keyless with cosign,
+  attests an SPDX SBOM, and attaches `install.sh`, `compose.yaml`, the SBOM, the digest and
+  `SHA256SUMS` to the release. Actions pinned by commit, each at least 14 days old.
+- `GET /health` speaks the draft `health/v1` contract: `status` ok/degraded/down with one
+  check per dependency (ledger required; judge, feeds and webhook optional: `off`, `ok` or
+  `degraded`, never `down`); 503 only when down. `ok` and `mode` stay for older readers.
+
+### Changed
+
+- The image: base pinned by digest (python 3.12.16-slim-bookworm, 2026-11-24), Debian security
+  updates applied at build, non-root user 10001, state on the `/data` volume, a HEALTHCHECK,
+  and the package installed non-editable.
+
 ## 0.2.0 — 2026-12-11 — feed pullers
 
 AgentDR now reads the suite's own traffic: `agentdr serve` pulls the broker's decision feed and

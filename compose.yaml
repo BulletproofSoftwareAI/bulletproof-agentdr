@@ -1,0 +1,33 @@
+# AgentDR, standalone. `sh install.sh` writes this file and runs it; or by hand:
+#   docker compose run --rm agentdr init node   # once: keys, ledger, first tokens (printed once)
+#   docker compose up -d                        # console: http://127.0.0.1:8701/console
+# Optional settings go in a .env file beside this one (see docs/OPERATIONS.md):
+#   AGENTDR_JUDGE_URL, AGENTDR_BROKER_URL / _TOKEN, AGENTDR_ROUTER_URL / _TOKEN, ...
+# AgentDR runs alone: with none of them set it ingests over its own API only.
+name: agentdr
+services:
+  agentdr:
+    image: ghcr.io/bulletproofsoftwareai/bulletproof-agentdr:${AGENTDR_VERSION:-0.3.0}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AGENTDR_PORT:-8701}:8701"
+    volumes:
+      - agentdr-data:/data
+    environment:
+      AGENTDR_JUDGE_URL: ${AGENTDR_JUDGE_URL:-}
+      AGENTDR_JUDGE_MODEL: ${AGENTDR_JUDGE_MODEL:-llama3.2}
+      AGENTDR_BROKER_URL: ${AGENTDR_BROKER_URL:-}
+      AGENTDR_BROKER_TOKEN: ${AGENTDR_BROKER_TOKEN:-}
+      AGENTDR_ROUTER_URL: ${AGENTDR_ROUTER_URL:-}
+      AGENTDR_ROUTER_TOKEN: ${AGENTDR_ROUTER_TOKEN:-}
+      AGENTDR_ALERT_THRESHOLD: ${AGENTDR_ALERT_THRESHOLD:-high}
+      AGENTDR_ALERT_WEBHOOK: ${AGENTDR_ALERT_WEBHOOK:-}
+      AGENTDR_ALERT_WEBHOOK_TOKEN: ${AGENTDR_ALERT_WEBHOOK_TOKEN:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agentdr-data:

@@ -105,6 +105,7 @@ class Engine:
         self.objectives = objectives or Objectives()
         self._calls: dict[str, deque[float]] = defaultdict(deque)
         self.counters: dict[str, int] = defaultdict(int)
+        self.judge_ok: Optional[bool] = None  # outcome of the last judge call (None: not called yet)
 
     # -- helpers ----------------------------------------------------------
     def _det(self, signal: str, note: str, *, tier: Optional[int] = None,
@@ -175,7 +176,9 @@ class Engine:
                                  objective=self.objectives.get(raw.trace_id), content=text)
         except Exception:  # noqa: BLE001 - fail-open: the judge never blocks ingest
             self.counters["judge_unavailable"] += 1
+            self.judge_ok = False
             return Evaluation([], judged=False, judge_error=True)
+        self.judge_ok = True
         self.counters["judged"] += 1
         if v is None:
             self.counters["judge_unparseable"] += 1

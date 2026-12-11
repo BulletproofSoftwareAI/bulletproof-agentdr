@@ -105,6 +105,12 @@ class Ledger:
             row = self._db.execute("SELECT * FROM records WHERE record_id = ?", (record_id,)).fetchone()
         return dict(row) if row else None
 
+    def head(self) -> int:
+        """The highest sequence number (0 for an empty ledger)."""
+        with self._lock:
+            row = self._db.execute("SELECT MAX(seq) FROM records").fetchone()
+        return int(row[0] or 0)
+
     def __iter__(self) -> Iterator[sqlite3.Row]:
         with self._lock:
             rows = self._db.execute("SELECT * FROM records ORDER BY seq").fetchall()

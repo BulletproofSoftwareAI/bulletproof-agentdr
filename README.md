@@ -32,7 +32,35 @@ package both components depend on.
 5. Shadow by default — detections measure before they act.
 6. Standards-native — OTel GenAI on the wire, portable to any backend.
 
-## Quick start
+## Install (one command)
+
+AgentDR installs and runs on its own; it needs only Docker with the compose plugin.
+
+```bash
+curl -fsSLO https://github.com/BulletproofSoftwareAI/bulletproof-agentdr/releases/download/v0.3.0/install.sh
+sh install.sh
+```
+
+The script puts `compose.yaml` in `~/agentdr` (`AGENTDR_HOME` to change it), checks the
+image's cosign signature when cosign is installed, initializes the node and prints the
+first `collector` and `operator` tokens **once**, starts it on `127.0.0.1:8701`, and waits
+for `/health`. Re-running it upgrades in place and keeps the data. Each release also
+carries `SHA256SUMS` for `install.sh`, `compose.yaml`, the SBOM and the image digest.
+
+The image is `ghcr.io/bulletproofsoftwareai/bulletproof-agentdr:<version>` (amd64 and
+arm64, non-root, read-only), signed keyless by this repo's release workflow:
+
+```bash
+cosign verify ghcr.io/bulletproofsoftwareai/bulletproof-agentdr:0.3.0 \
+  --certificate-identity-regexp '^https://github.com/BulletproofSoftwareAI/bulletproof-agentdr/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Alone, AgentDR ingests over its own API. Point it at a broker, event-router, an Ollama
+judge or an alert webhook in `~/agentdr/.env` (see [docs/OPERATIONS.md](docs/OPERATIONS.md));
+each is optional, and `/health` reports it as `off`, `ok` or `degraded`.
+
+## Quick start (from source)
 
 ```bash
 python3.12 -m venv .venv
@@ -65,7 +93,7 @@ curl -s localhost:8701/v1/ledger/verify -H "Authorization: Bearer $READ_TOKEN"
 | 2 | Response via broker freeze/escalations | `respond/` |
 | 3 | A2A/delegation detections, SIEM federation, multi-tenant | — |
 
-Released: **0.2.0** (phases 0 and 1, plus feed pullers for the broker and event-router) — see [CHANGELOG.md](CHANGELOG.md).
+Released: **0.3.0** (phases 0 and 1, feed pullers, standalone install, signed image, health/v1) — see [CHANGELOG.md](CHANGELOG.md).
 
 Design rationale and the full PRD: the AgentDR PRD doc (see `docs/PRD.md`).
 

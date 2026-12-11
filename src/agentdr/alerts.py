@@ -29,6 +29,7 @@ class Alerter:
         self.threshold = threshold
         self.webhook = webhook
         self.counters: dict[str, int] = defaultdict(int)
+        self.delivery_ok: Optional[bool] = None  # outcome of the last webhook post (None: none yet)
         self._headers = {"Authorization": f"Bearer {token}"} if token else {}
         self._client = client or httpx.Client(timeout=5.0)
         self._q: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=max_queue)
@@ -66,8 +67,10 @@ class Alerter:
             try:
                 self._client.post(self.webhook, json=event, headers=self._headers).raise_for_status()
                 self.counters["alerts_delivered"] += 1
+                self.delivery_ok = True
             except Exception:  # noqa: BLE001 - best effort
                 self.counters["alerts_failed"] += 1
+                self.delivery_ok = False
             finally:
                 self._q.task_done()
 
